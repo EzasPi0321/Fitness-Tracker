@@ -31,7 +31,6 @@ class SleepCard extends StatelessWidget {
     final isToday = sameDay(day, DateTime.now());
     // Neutral, like steps and the calorie bars: green only means calories against the goal.
     final barColor = t.fg.withValues(alpha: t.dark ? 0.86 : 0.78);
-    final time = DateFormat.jm();
 
     return FCard(
       padding: EdgeInsets.fromLTRB(S.xl, S.xl, S.xl, night == null ? S.xl : S.xl - 12),
@@ -95,7 +94,7 @@ class SleepCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '${time.format(night.start)} – ${time.format(night.end)}  ·  '
+                    '${clockTime(night.start)} – ${clockTime(night.end)}  ·  '
                     '${night.logged ? 'Logged' : state.health.storeName}',
                     style: tt.bodySmall!.copyWith(fontFeatures: tabular),
                     maxLines: 1,

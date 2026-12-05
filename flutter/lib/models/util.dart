@@ -1,5 +1,9 @@
 import 'package:intl/intl.dart';
 
+/// A 12-hour clock time, "10:55 PM". intl puts a narrow no-break space (U+202F) before AM/PM,
+/// which the app's font draws as nothing ("10:55PM"), so it becomes a regular no-break space.
+String clockTime(DateTime t) => DateFormat.jm().format(t).replaceAll('\u202f', '\u00a0');
+
 /// Postel's law: accept messy number input, give back a clean value.
 ///
 /// Understands "6,3", "1.5", " 150 kcal", "1 1/2", "1/2", "½", "1,234.5", "1.234,5" and "~200".

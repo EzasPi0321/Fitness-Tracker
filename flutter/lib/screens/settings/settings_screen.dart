@@ -148,7 +148,10 @@ class TargetsSection extends StatelessWidget {
               text:
                   'Macros add up to ${Energy.format(macroKcal)}, ${Energy.format(diff.abs())} ${diff > 0 ? 'over' : 'under'} your goal',
             )
-          : Text('Macros add up to ${Energy.format(macroKcal)}.'),
+          // Within a few kcal is only rounding (2,251 against 2,250), not worth a line.
+          : diff.abs() > 5
+          ? Text('Macros add up to ${Energy.format(macroKcal)}.')
+          : null,
       children: [
         FRow(
           leading: dot(t.calories),

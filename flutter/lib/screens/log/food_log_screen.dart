@@ -533,11 +533,19 @@ class _LogCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(S.md, S.md, S.sm, S.md),
           child: Row(
             children: [
+              // 12-hour like the hour labels and every other time in the app: "1:08" over a small "PM".
               SizedBox(
                 width: 40,
-                child: Text(
-                  DateFormat('H:mm').format(entry.consumedAt),
-                  style: tt.labelMedium!.copyWith(fontFeatures: tabular),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      DateFormat('h:mm').format(entry.consumedAt),
+                      style: tt.labelMedium!.copyWith(fontFeatures: tabular),
+                    ),
+                    Text(DateFormat('a').format(entry.consumedAt), style: tt.labelSmall),
+                  ],
                 ),
               ),
               Container(
@@ -626,7 +634,7 @@ class _AddAtSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Add at ${DateFormat.jm().format(at)}', style: tt.headlineSmall),
+          Text('Add at ${clockTime(at)}', style: tt.headlineSmall),
           const SizedBox(height: S.lg),
           FGroup(
             children: [
@@ -666,7 +674,7 @@ class _SearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = FT.of(context);
-    final hint = pendingAt == null ? 'Search for a food' : 'Search · logs at ${DateFormat.jm().format(pendingAt!)}';
+    final hint = pendingAt == null ? 'Search for a food' : 'Search · logs at ${clockTime(pendingAt!)}';
     return Row(
       children: [
         Expanded(

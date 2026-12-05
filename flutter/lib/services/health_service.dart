@@ -67,6 +67,9 @@ abstract class HealthService {
   Future<bool> saveBodyFat(double percent, DateTime at);
   Future<bool> saveWater(double ml, DateTime at);
 
+  /// Removes a drink FitTrack saved earlier, by its time (when it's removed here).
+  Future<void> deleteWater(DateTime at);
+
   /// Saves a night logged in FitTrack, so Samsung Health / Apple Health has it too.
   Future<bool> saveSleep(DateTime start, DateTime end);
 
@@ -117,6 +120,9 @@ class UnsupportedHealthService implements HealthService {
   Future<bool> saveBodyFat(double percent, DateTime at) async => false;
   @override
   Future<bool> saveWater(double ml, DateTime at) async => false;
+
+  @override
+  Future<void> deleteWater(DateTime at) async {}
   @override
   Future<bool> saveSleep(DateTime start, DateTime end) async => false;
   @override

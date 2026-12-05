@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../data/app_state.dart';
@@ -218,10 +217,7 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
                 FRow(
                   label: 'Time',
                   onTap: _pickTime,
-                  trailing: Text(
-                    DateFormat.jm().format(_time),
-                    style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
-                  ),
+                  trailing: Text(clockTime(_time), style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
                 ),
               ],
             ),

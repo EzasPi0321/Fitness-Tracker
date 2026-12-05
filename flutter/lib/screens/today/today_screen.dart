@@ -158,7 +158,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 FRow(
                   leading: FIcon(Symbols.fitness_center, color: t.fg),
                   label: w.name,
-                  sub: '${DateFormat.jm().format(w.start)} · ${w.duration.inMinutes} min',
+                  sub: '${clockTime(w.start)} · ${w.duration.inMinutes} min',
                   trailing: w.activeCalories == null
                       ? null
                       : Text(

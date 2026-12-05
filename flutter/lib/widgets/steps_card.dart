@@ -126,7 +126,7 @@ class StepsCard extends StatelessWidget {
                 Expanded(
                   child: count != null
                       ? Text(
-                          viaShortcut ? 'From Apple Health · ${DateFormat.jm().format(at)}' : 'Typed in',
+                          viaShortcut ? 'From Apple Health · ${clockTime(at)}' : 'Typed in',
                           style: tt.bodySmall!.copyWith(fontFeatures: tabular),
                         )
                       : Align(
