@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -782,8 +783,10 @@ class _WeightCard extends StatelessWidget {
             duration: Motion.of(context, Motion.slow),
             curve: Motion.standard,
             LineChartData(
-              minX: 0,
-              maxX: x(now),
+              // Half a day of room each side, so the first and last dates sit inside the plot instead
+              // of being pushed onto their neighbours ("SunMon").
+              minX: -0.5,
+              maxX: math.max(x(now), days - 1.0) + 0.5,
               minY: lo,
               maxY: hi,
               gridData: FlGridData(
@@ -1048,7 +1051,7 @@ class _SleepTrendCard extends StatelessWidget {
       final mins = [for (final n in inRange) ((n.start.hour + 12) % 24) * 60 + n.start.minute]..sort();
       final m = mins[mins.length ~/ 2];
       final at = DateTime(2000, 1, 1, ((m ~/ 60) + 12) % 24, m % 60);
-      usualBed = DateFormat.jm().format(at);
+      usualBed = clockTime(at);
     }
     final maxH = math.max(10.0, inRange.fold<double>(goalHours + 1, (a, n) => math.max(a, hours(n)))).ceilToDouble();
     final barColor = t.fg.withValues(alpha: t.dark ? 0.86 : 0.78);
@@ -1169,7 +1172,6 @@ class _SleepTrendCard extends StatelessWidget {
                                 getTooltipItem: (group, _, rod, _) {
                                   final n = nights[days[group.x]];
                                   if (n == null) return null;
-                                  final time = DateFormat.jm();
                                   return BarTooltipItem(
                                     '${DateFormat('EEE d MMM').format(days[group.x])}\n',
                                     tt.labelSmall!.copyWith(color: t.muted),
@@ -1180,7 +1182,7 @@ class _SleepTrendCard extends StatelessWidget {
                                         style: tt.titleSmall!.copyWith(fontFeatures: tabular),
                                       ),
                                       TextSpan(
-                                        text: '${time.format(n.start)} – ${time.format(n.end)}',
+                                        text: '${clockTime(n.start)} – ${clockTime(n.end)}',
                                         style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
                                       ),
                                     ],
@@ -1408,7 +1410,8 @@ class _YearGrid extends StatelessWidget {
         children: [
           for (final (x, label) in months)
             Positioned(
-              left: x,
+              // A month that starts in one of the last weeks would run off the grid ("De"): keep it inside.
+              left: math.max(0.0, math.min(x, width - _textWidth(label, tt.labelSmall!))),
               top: 0,
               child: Text(label, style: tt.labelSmall),
             ),
@@ -1593,3 +1596,9 @@ class _TypeRow extends StatelessWidget {
     );
   }
 }
+
+double _textWidth(String text, TextStyle style) => (TextPainter(
+  text: TextSpan(text: text, style: style),
+  textDirection: ui.TextDirection.ltr,
+  maxLines: 1,
+)..layout()).width;

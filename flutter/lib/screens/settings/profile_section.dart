@@ -148,7 +148,7 @@ class ProfileSection extends StatelessWidget {
                   ? null
                   : (p.weightTypedAt != null && p.weightTypedAt!.isAfter(state.weightsByDate.last.date))
                   ? 'As typed, until your next weigh-in'
-                  : 'Trend weight, from your weigh-ins',
+                  : 'Your weigh-in trend',
               trailing: NumberInput(
                 key: ValueKey('w$metric'),
                 value: ((metric ? p.weightKg : p.weightKg * poundsPerKilogram) * 10).round() / 10,

@@ -518,6 +518,8 @@ class AppState extends ChangeNotifier {
     if (i < 0) return null;
     final removed = water.removeAt(i);
     _changed();
+    // Saved to the health store when it was added, so it comes out of there too.
+    if (_syncHealth) unawaited(health.deleteWater(removed.at));
     return removed;
   }
 
@@ -526,6 +528,7 @@ class AppState extends ChangeNotifier {
     if (water.any((x) => x.id == w.id)) return;
     water.add(w);
     _changed();
+    if (_syncHealth) unawaited(health.saveWater(w.ml, w.at));
   }
 
   WaterEntry? undoWater(DateTime day) {
@@ -534,6 +537,7 @@ class AppState extends ChangeNotifier {
     final last = list.last;
     water.removeWhere((w) => w.id == last.id);
     _changed();
+    if (_syncHealth) unawaited(health.deleteWater(last.at));
     return last;
   }
 

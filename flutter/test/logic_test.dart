@@ -1004,7 +1004,8 @@ Carbohydrate 12.0g 4.8g
     });
 
     test('current streak counts back from this week, and last week still counts on Monday', () {
-      GymSession g(int m, int d) => GymSession(id: '$m-$d', at: DateTime(2026, m, d, 18), type: TrainingType.push, minutes: 45);
+      GymSession g(int m, int d) =>
+          GymSession(id: '$m-$d', at: DateTime(2026, m, d, 18), type: TrainingType.push, minutes: 45);
       final y = GymYear(2026, [g(3, 2), g(3, 10), g(3, 17), g(3, 18)]); // weeks of 2, 9 and 16 March
       expect(y.currentWeekStreak(now: DateTime(2026, 3, 18)), 3); // trained this week
       expect(y.currentWeekStreak(now: DateTime(2026, 3, 23)), 3); // new week, not trained yet

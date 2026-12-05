@@ -360,6 +360,14 @@ class _MobileHealthService implements HealthService {
   }
 
   @override
+  Future<void> deleteWater(DateTime at) async {
+    await _ensure();
+    try {
+      await _health.delete(type: hc.HealthDataType.WATER, startTime: at, endTime: at.add(const Duration(minutes: 1)));
+    } catch (_) {}
+  }
+
+  @override
   Future<bool> saveWater(double ml, DateTime at) async {
     await _ensure();
     try {
