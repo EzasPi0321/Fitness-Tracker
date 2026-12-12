@@ -13,6 +13,7 @@ import '../../models/util.dart';
 import '../../services/ai_vision.dart';
 import '../../services/platform_caps.dart';
 import '../../services/updates.dart';
+import '../../widgets/backup.dart';
 import '../../widgets/update_banner.dart';
 import '../../widgets/common.dart';
 
@@ -582,6 +583,18 @@ class _DataSectionState extends State<_DataSection> {
     return FGroup(
       label: 'Data',
       children: [
+        FRow(
+          leading: FIcon(Symbols.download, color: t.muted),
+          label: 'Back up my data',
+          sub: 'Save everything to a file, to keep or move to another device',
+          onTap: () => saveBackup(context),
+        ),
+        FRow(
+          leading: FIcon(Symbols.upload, color: t.muted),
+          label: 'Restore from a backup',
+          sub: 'Replaces what’s on this device',
+          onTap: () => restoreBackup(context),
+        ),
         AnimatedSwitcher(
           duration: Motion.of(context, Motion.base),
           child: _confirm

@@ -8,6 +8,8 @@
 #   FitTrack-Windows.zip  – Windows desktop app: unzip and run FitTrack.exe
 #   FitTrack-Web.zip      – the web build
 #   source.json, icon.png – SideStore/AltStore source, so iPhone updates show up on their own
+# Pushes to main also publish the web app to GitHub Pages:
+#   https://<owner>.github.io/<repo>/   (on iPhone: open in Safari, Share → Add to Home Screen)
 #
 # SideStore source URL (add once in SideStore → Sources → +):
 #   https://github.com/<owner>/<repo>/releases/latest/download/source.json
@@ -118,6 +120,34 @@ jobs:
         with:
           name: web
           path: dist/
+
+  # The web app people install from Safari (Share → Add to Home Screen). Unlike the web
+  # preview it starts with onboarding and has no sample data.
+  pages:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/" --build-number "$BUILD_NUMBER" --build-name "2.0.$BUILD_NUMBER" --dart-define=FITTRACK_BUILD="$BUILD_NUMBER" --dart-define=FITTRACK_WEB_APP=true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: flutter/build/web
+      - id: deploy
+        uses: actions/deploy-pages@v4
 
   ios:
     needs: test

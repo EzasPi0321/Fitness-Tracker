@@ -7,8 +7,10 @@
   <meta name="description" content="FitTrack: daily calories, macros and weight, on any screen.">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="FitTrack">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
   <title>FitTrack</title>
@@ -16,6 +18,10 @@
     :root { --bg: #000000; --ring: #ffffff; --track: rgb(255 255 255 / 0.14); color-scheme: dark; }
     /* 100dvh, not 100vh: Safari's toolbar makes 100vh taller than the visible page. */
     html, body { margin: 0; height: 100dvh; background: var(--bg); overflow: hidden; }
+    /* Flutter draws inside #app, which stops short of the iPhone's status bar and home
+       indicator; Flutter on the web doesn't read the safe area itself. */
+    #app { position: fixed; top: env(safe-area-inset-top); right: env(safe-area-inset-right);
+           bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
     #boot { position: fixed; inset: 0; display: grid; place-items: center; transition: opacity 200ms ease-out; }
     #boot svg { width: 64px; height: 64px; animation: spin 900ms cubic-bezier(.45,.05,.55,.95) infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -23,6 +29,7 @@
   </style>
 </head>
 <body>
+  <div id="app"></div>
   <div id="boot" aria-label="Loading FitTrack">
     <svg viewBox="0 0 64 64" aria-hidden="true">
       <circle cx="32" cy="32" r="24" fill="none" stroke="var(--track)" stroke-width="8"/>
@@ -35,6 +42,14 @@
       var b = document.getElementById('boot');
       if (b) { b.style.opacity = '0'; setTimeout(function () { b.remove(); }, 220); }
     });
+  </script>
+  <script>
+    // Works offline once opened: sw.js keeps a copy of the app and serves it when there's no
+    // signal. Ask the browser to keep this site's storage (your logs) instead of clearing it.
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
