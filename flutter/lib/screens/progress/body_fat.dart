@@ -492,7 +492,7 @@ class _Trend extends StatelessWidget {
                       children: [
                         TextSpan(
                           text:
-                              '${DateFormat('EEE, d MMM').format(readings[s.spotIndex].at)}'
+                              '${DateFormat('EEE d MMM').format(readings[s.spotIndex].at)}'
                               '${readings[s.spotIndex].source.isEstimate ? ' · estimate' : ''}',
                           style: tt.bodySmall,
                         ),
@@ -951,7 +951,7 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
             FRow(
               label: 'Date',
               trailing: Text(
-                DateFormat('EEE, d MMM').format(_date),
+                DateFormat('EEE d MMM').format(_date),
                 style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
               ),
               onTap: () async {

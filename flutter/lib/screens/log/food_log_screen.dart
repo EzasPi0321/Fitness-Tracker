@@ -41,6 +41,9 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   /// When adding from an hour's +, results log at that hour.
   DateTime? _pendingAt;
 
+  /// Runs of empty hours fold into one row; these are the ones opened back up (by first hour).
+  final _openGaps = <int>{};
+
   final _scroll = SmoothScrollController();
   ValueNotifier<({DateTime day, DateTime at})?>? _searchRequest;
 
@@ -103,7 +106,10 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   }
 
   void _select(DateTime d) {
-    setState(() => _day = startOfDay(d));
+    setState(() {
+      _day = startOfDay(d);
+      _openGaps.clear();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToNow());
   }
 
@@ -217,18 +223,31 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
                   // to on open; a lazy list hadn't built it yet and the log opened at midnight.
                   sliver: SliverList.list(
                     children: [
-                      for (var hour = first; hour <= last; hour++)
+                      for (final row in timelineRows(
+                        hoursWithFood: byHour.keys.toSet(),
+                        nowHour: isToday ? nowHour : null,
+                        openGaps: _openGaps,
+                        first: first,
+                        last: last,
+                      ))
                         Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 820),
-                            child: _HourBlock(
-                              key: isToday && hour == nowHour ? _nowKey : null,
-                              hour: hour,
-                              entries: byHour[hour] ?? const [],
-                              isNow: isToday && hour == nowHour,
-                              isLast: hour == last,
-                              onAdd: () => _addAtHour(hour),
-                            ),
+                            child: row.isGap
+                                ? _GapBlock(
+                                    from: row.from,
+                                    to: row.to,
+                                    isLast: row.to == last,
+                                    onOpen: () => setState(() => _openGaps.add(row.from)),
+                                  )
+                                : _HourBlock(
+                                    key: isToday && row.from == nowHour ? _nowKey : null,
+                                    hour: row.from,
+                                    entries: byHour[row.from] ?? const [],
+                                    isNow: isToday && row.from == nowHour,
+                                    isLast: row.from == last,
+                                    onAdd: () => _addAtHour(row.from),
+                                  ),
                           ),
                         ),
                     ],
@@ -383,6 +402,123 @@ class _MacroBars extends StatelessWidget {
   }
 }
 
+/// One row of the timeline: a single hour, or a run of empty hours folded into one.
+typedef TimelineRow = ({int from, int to, bool isGap});
+
+/// The timeline's rows. Hours with food and the current hour always show on their own; two or
+/// more empty hours in a row fold into one gap row (unless opened), so the log isn't 24 rows
+/// of empty + buttons.
+List<TimelineRow> timelineRows({
+  required Set<int> hoursWithFood,
+  required int? nowHour,
+  required Set<int> openGaps,
+  int first = 0,
+  int last = 23,
+}) {
+  bool shown(int h) => hoursWithFood.contains(h) || h == nowHour;
+  final rows = <TimelineRow>[];
+  var h = first;
+  while (h <= last) {
+    if (shown(h)) {
+      rows.add((from: h, to: h, isGap: false));
+      h++;
+      continue;
+    }
+    var end = h;
+    while (end + 1 <= last && !shown(end + 1)) {
+      end++;
+    }
+    if (end == h || openGaps.contains(h)) {
+      for (var i = h; i <= end; i++) {
+        rows.add((from: i, to: i, isGap: false));
+      }
+    } else {
+      rows.add((from: h, to: end, isGap: true));
+    }
+    h = end + 1;
+  }
+  return rows;
+}
+
+/// Empty hours folded into one row: "Nothing logged until 1 PM". Tap to show each hour.
+class _GapBlock extends StatelessWidget {
+  const _GapBlock({required this.from, required this.to, required this.isLast, required this.onOpen});
+
+  final int from;
+  final int to;
+  final bool isLast;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FT.of(context);
+    final tt = Theme.of(context).textTheme;
+    String fmt(int h) => DateFormat('h a').format(DateTime(2000, 1, 1, h));
+    final until = to == 23 ? 'the end of the day' : fmt(to + 1);
+    return SizedBox(
+      height: 56,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 72,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 35,
+                  top: 0,
+                  bottom: isLast ? null : 0,
+                  height: isLast ? 20 : null,
+                  child: Container(width: 1, color: t.border),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: t.inset, borderRadius: BorderRadius.circular(6)),
+                      child: Text(fmt(from), style: tt.labelMedium!.copyWith(fontFeatures: tabular)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Squishy(
+                onTap: onOpen,
+                feel: PressFeel.normal,
+                semanticLabel: 'Show ${fmt(from)} to ${fmt(to)}',
+                child: SizedBox(
+                  height: 44,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: S.sm),
+                      Flexible(
+                        child: Text(
+                          'Nothing logged until $until',
+                          style: tt.bodyMedium!.copyWith(color: t.muted),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: S.xs),
+                      FIcon(Symbols.unfold_more, size: 18, color: t.muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _HourBlock extends StatelessWidget {
   const _HourBlock({
     super.key,
@@ -458,7 +594,7 @@ class _HourBlock extends StatelessWidget {
                         semanticLabel: 'Add food at $label',
                         child: SizedBox(
                           width: 44,
-                          height: 40,
+                          height: 44,
                           child: Center(
                             child: Container(
                               width: 28,

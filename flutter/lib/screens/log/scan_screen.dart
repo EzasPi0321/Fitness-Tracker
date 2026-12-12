@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -6,7 +7,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../design/tokens.dart';
 import '../../widgets/common.dart';
 
-/// Full-screen barcode scanner (phones only). Returns the first product barcode it reads.
+/// Full-screen barcode scanner (phone apps and a phone's browser). Returns the first product barcode it reads.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
 
@@ -71,11 +72,13 @@ class _ScanScreenState extends State<ScanScreen> {
         foregroundColor: Colors.white,
         title: const Text('Scan barcode', style: TextStyle(color: Colors.white)),
         actions: [
-          IconButton(
-            tooltip: 'Torch',
-            onPressed: _controller.toggleTorch,
-            icon: const FIcon(Symbols.flashlight_on, color: Colors.white),
-          ),
+          // Browsers mostly can't drive the torch.
+          if (!kIsWeb)
+            IconButton(
+              tooltip: 'Torch',
+              onPressed: _controller.toggleTorch,
+              icon: const FIcon(Symbols.flashlight_on, color: Colors.white),
+            ),
           TextButton(
             onPressed: _type,
             child: const Text('Type it', style: TextStyle(color: Colors.white)),

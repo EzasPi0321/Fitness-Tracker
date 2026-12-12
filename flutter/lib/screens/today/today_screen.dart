@@ -19,6 +19,7 @@ import '../../models/sleep.dart';
 import '../../widgets/gym_card.dart';
 import '../../widgets/sleep_card.dart';
 import '../../widgets/steps_card.dart';
+import '../../widgets/backup.dart';
 import '../../widgets/update_banner.dart';
 import '../../widgets/water_card.dart';
 import 'add_menu.dart';
@@ -115,8 +116,10 @@ class _TodayScreenState extends State<TodayScreen> {
     final wide = width >= 1000;
     // Steps need a phone health store (or sample data on the preview).
     final canConnect = state.health.isSupported && !state.healthEnabled;
-    // Without a health store (iPhone), steps come from the Shortcuts link or are typed in.
-    final manualSteps = PlatformCaps.hideHealth;
+    // Without a health store (iPhone, web, Windows), steps are typed in, or on iPhone come from
+    // the Shortcuts link. On a desktop, the preview's sample data brings its own example steps.
+    final onPhone = PlatformCaps.isPhone || PlatformCaps.isMobileWeb;
+    final manualSteps = PlatformCaps.hideHealth && (onPhone || !state.isSample);
     final steps = manualSteps ? state.loggedSteps[startOfDay(_day)] : _steps;
     final showSteps = steps != null || state.health.isSupported || manualSteps;
     final stepsCard = StepsCard(steps: steps, canConnect: canConnect, day: _day, manual: manualSteps);
@@ -194,6 +197,7 @@ class _TodayScreenState extends State<TodayScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               const UpdateBanner(),
+                              const BackupBanner(),
                               if (state.isSample) const _SampleBanner(),
                               Row(
                                 children: [
@@ -353,51 +357,72 @@ class DayCarousel extends StatelessWidget {
 
     return SizedBox(
       height: 92,
-      child: FadeEdges(
-        inset: 0.06,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          reverse: true, // today sits at the right edge, like a calendar strip
-          padding: const EdgeInsets.symmetric(horizontal: S.xl),
-          itemCount: 21,
-          separatorBuilder: (_, _) => const SizedBox(width: S.sm),
-          itemBuilder: (context, i) {
-            final day = addDays(today, -i);
-            final isSel = sameDay(day, selected);
-            final kcal = state.consumedOn(day).calories;
-            return Squishy(
-              onTap: () => onSelect(day),
-              feel: PressFeel.subtle,
-              semanticLabel: DateFormat('EEEE, MMMM d').format(day),
-              child: AnimatedContainer(
-                duration: Motion.of(context, Motion.fast),
-                curve: Motion.standard,
-                width: 56,
-                decoration: BoxDecoration(
-                  color: isSel ? t.raised : Colors.transparent,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: isSel ? t.border : Colors.transparent),
-                  boxShadow: isSel ? t.shadow : null,
-                ),
-                padding: const EdgeInsets.symmetric(vertical: S.sm),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      DateFormat('EEE').format(day).substring(0, 2),
-                      style: tt.labelMedium!.copyWith(color: isSel ? t.fg : t.muted),
-                    ),
-                    MiniRing(progress: target > 0 ? kcal / target : 0, size: 28),
-                    Text(
-                      '${day.day}',
-                      style: tt.titleSmall!.copyWith(fontFeatures: tabular, color: isSel ? t.fg : t.muted),
-                    ),
-                  ],
-                ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Size the days so a whole number fit, so no day is cut off at the left edge.
+          const gap = S.sm;
+          final avail = box.maxWidth - 2 * S.xl + gap;
+          final count = (avail / (56 + gap)).floor().clamp(1, 21);
+          final dayWidth = avail / count - gap;
+          return _strip(context, state, t, tt, today, target, dayWidth);
+        },
+      ),
+    );
+  }
+
+  Widget _strip(
+    BuildContext context,
+    AppState state,
+    FT t,
+    TextTheme tt,
+    DateTime today,
+    double target,
+    double dayWidth,
+  ) {
+    return FadeEdges(
+      inset: 0.06,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        reverse: true, // today sits at the right edge, like a calendar strip
+        padding: const EdgeInsets.symmetric(horizontal: S.xl),
+        itemCount: 21,
+        separatorBuilder: (_, _) => const SizedBox(width: S.sm),
+        itemBuilder: (context, i) {
+          final day = addDays(today, -i);
+          final isSel = sameDay(day, selected);
+          final kcal = state.consumedOn(day).calories;
+          return Squishy(
+            onTap: () => onSelect(day),
+            feel: PressFeel.subtle,
+            semanticLabel: DateFormat('EEEE, MMMM d').format(day),
+            child: AnimatedContainer(
+              duration: Motion.of(context, Motion.fast),
+              curve: Motion.standard,
+              width: dayWidth,
+              decoration: BoxDecoration(
+                color: isSel ? t.raised : Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: isSel ? t.border : Colors.transparent),
+                boxShadow: isSel ? t.shadow : null,
               ),
-            );
-          },
-        ),
+              padding: const EdgeInsets.symmetric(vertical: S.sm),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    DateFormat('EEE').format(day).substring(0, 2),
+                    style: tt.labelMedium!.copyWith(color: isSel ? t.fg : t.muted),
+                  ),
+                  MiniRing(progress: target > 0 ? kcal / target : 0, size: 28),
+                  Text(
+                    '${day.day}',
+                    style: tt.titleSmall!.copyWith(fontFeatures: tabular, color: isSel ? t.fg : t.muted),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

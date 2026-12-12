@@ -260,7 +260,7 @@ ThemeData buildTheme(FT t) {
       filled: true,
       fillColor: t.inset,
       isDense: true,
-      contentPadding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      contentPadding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
       border: UnderlineInputBorder(
         borderRadius: BorderRadius.circular(S.radiusControl - 2),
         borderSide: BorderSide.none,
@@ -314,7 +314,8 @@ ThemeData buildTheme(FT t) {
         foregroundColor: t.muted,
         side: BorderSide(color: t.border),
         textStyle: s(13.5, FontWeight.w600),
-        minimumSize: const Size(48, 40),
+        // 44 pt tall: Apple's minimum touch target.
+        minimumSize: const Size(48, 44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(S.radiusControl)),
       ),
     ),

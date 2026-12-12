@@ -149,7 +149,7 @@ class _SnapMealScreenState extends State<SnapMealScreen> {
         Text(
           _refining
               ? 'Re-estimating with your correction…'
-              : PlatformCaps.isPhone
+              : PlatformCaps.hasCamera
               ? 'Type it, or tap the microphone on your keyboard and say it.'
               : 'Say what the photo got wrong, and it re-estimates the meal.',
           style: tt.bodySmall,
@@ -350,7 +350,7 @@ class _SnapMealScreenState extends State<SnapMealScreen> {
               child: OutlinedButton.icon(
                 onPressed: () => _pick(ImageSource.gallery),
                 icon: const FIcon(Symbols.photo_library, size: 20, weight: FontWeight.w600),
-                label: Text(PlatformCaps.isPhone ? 'From library' : 'Choose file'),
+                label: Text(PlatformCaps.hasCamera ? 'From library' : 'Choose file'),
               ),
             ),
           ],

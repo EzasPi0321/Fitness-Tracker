@@ -98,7 +98,7 @@ String dayTitle(DateTime day) {
   final today = startOfDay(DateTime.now());
   if (sameDay(day, today)) return 'Today';
   if (sameDay(day, addDays(today, -1))) return 'Yesterday';
-  return DateFormat('EEE, MMM d').format(day);
+  return DateFormat('EEE d MMM').format(day);
 }
 
 const mlPerFluidOunce = 29.5735;

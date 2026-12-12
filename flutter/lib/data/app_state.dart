@@ -72,6 +72,36 @@ class AppState extends ChangeNotifier {
     return found;
   }
 
+  // ---- Backup reminder ----
+
+  /// When a backup was last saved from this device.
+  DateTime? lastBackupAt;
+  DateTime? _backupSnoozedUntil;
+
+  /// Time to suggest a backup: there's a real log worth keeping (10+ foods), the last backup
+  /// (or, never backed up, the first food logged) was 30 or more days ago, and it wasn't put
+  /// off in the past week. The data lives only on this device, so a lost phone or a deleted
+  /// app or browser data takes it with it.
+  bool backupDueAt(DateTime now) {
+    if (isSample || entries.length < 10) return false;
+    if (_backupSnoozedUntil != null && now.isBefore(_backupSnoozedUntil!)) return false;
+    final since = lastBackupAt ?? entries.map((e) => e.consumedAt).reduce((a, b) => a.isBefore(b) ? a : b);
+    return now.difference(since).inDays >= 30;
+  }
+
+  bool get backupDue => backupDueAt(DateTime.now());
+
+  void markBackedUp() {
+    lastBackupAt = DateTime.now();
+    _backupSnoozedUntil = null;
+    _changed();
+  }
+
+  void snoozeBackup() {
+    _backupSnoozedUntil = DateTime.now().add(const Duration(days: 7));
+    _changed();
+  }
+
   void dismissUpdate() {
     _dismissedUpdateBuild = availableUpdate?.build;
     _changed();
@@ -951,6 +981,7 @@ class AppState extends ChangeNotifier {
       throw const FormatException('That file isn’t a FitTrack backup.');
     }
     _fromJson(decoded.cast<String, dynamic>());
+    lastBackupAt = DateTime.now(); // the file just restored is a backup of all of this
     if (isSample && !demoAllowed) _removeSampleData();
     if (!isSample) _syncWeightToTrend();
     _weeklyReplan();
@@ -994,6 +1025,8 @@ class AppState extends ChangeNotifier {
       'aiBalanceAt': aiBalanceAt?.millisecondsSinceEpoch,
       'lastUpdateCheck': _lastUpdateCheck?.millisecondsSinceEpoch,
       'dismissedUpdate': _dismissedUpdateBuild,
+      'lastBackup': lastBackupAt?.millisecondsSinceEpoch,
+      'backupSnooze': _backupSnoozedUntil?.millisecondsSinceEpoch,
     },
   };
 
@@ -1054,6 +1087,10 @@ class AppState extends ChangeNotifier {
     final lastCheck = s['lastUpdateCheck'] as num?;
     _lastUpdateCheck = lastCheck == null ? null : DateTime.fromMillisecondsSinceEpoch(lastCheck.toInt());
     _dismissedUpdateBuild = (s['dismissedUpdate'] as num?)?.toInt();
+    final backupMs = s['lastBackup'] as num?;
+    lastBackupAt = backupMs == null ? null : DateTime.fromMillisecondsSinceEpoch(backupMs.toInt());
+    final snoozeMs = s['backupSnooze'] as num?;
+    _backupSnoozedUntil = snoozeMs == null ? null : DateTime.fromMillisecondsSinceEpoch(snoozeMs.toInt());
     addActiveEnergy = (s['addActive'] as bool?) ?? false;
     visionProvider = VisionProvider.values.firstWhere(
       (v) => v.name == s['provider'],

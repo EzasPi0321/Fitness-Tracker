@@ -854,7 +854,7 @@ class _WeightCard extends StatelessWidget {
                         tt.titleSmall!.copyWith(fontFeatures: tabular),
                         children: [
                           TextSpan(
-                            text: DateFormat('EEE, MMM d').format(start.add(Duration(minutes: (s.x * 1440).round()))),
+                            text: DateFormat('EEE d MMM').format(start.add(Duration(minutes: (s.x * 1440).round()))),
                             style: tt.bodySmall,
                           ),
                         ],
@@ -998,7 +998,7 @@ class _LogWeightSheetState extends State<_LogWeightSheet> {
                 FRow(
                   label: 'Date',
                   trailing: Text(
-                    DateFormat('EEE, MMM d').format(_date),
+                    DateFormat('EEE d MMM').format(_date),
                     style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
                   ),
                   onTap: () async {
