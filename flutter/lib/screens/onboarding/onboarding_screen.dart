@@ -8,6 +8,7 @@ import '../../models/nutrients.dart';
 import '../../models/profile.dart';
 import '../../models/util.dart';
 import '../../services/platform_caps.dart';
+import '../../widgets/backup.dart';
 import '../../widgets/common.dart';
 
 enum _Step { welcome, health, body, activity, goal, plan }
@@ -251,6 +252,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: FilledButton(onPressed: () {}, child: const Text('Set up my plan')),
             ),
           ),
+        ),
+        const SizedBox(height: S.sm),
+        Rise(
+          delay: const Duration(milliseconds: 150),
+          child: TextButton(onPressed: () => restoreBackup(context), child: const Text('I have a backup: restore it')),
         ),
         if (AppState.demoAllowed) ...[
           const SizedBox(height: S.sm),

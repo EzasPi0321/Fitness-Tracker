@@ -846,7 +846,12 @@ class AppState extends ChangeNotifier {
 
   /// Sample data is offered in the web preview, in debug builds (`flutter run`), and in any
   /// build made with `--dart-define=FITTRACK_DEMO=true`. Release builds from CI never have it.
-  static bool get demoAllowed => demoOverride ?? (kIsWeb || kDebugMode || const bool.fromEnvironment('FITTRACK_DEMO'));
+  static bool get demoAllowed =>
+      demoOverride ?? ((kIsWeb && !webApp) || kDebugMode || const bool.fromEnvironment('FITTRACK_DEMO'));
+
+  /// The hosted web app people use day to day (GitHub Pages), as opposed to the web preview.
+  /// It starts with onboarding like the phone apps and never carries sample data.
+  static const webApp = bool.fromEnvironment('FITTRACK_WEB_APP');
 
   /// Lets tests act as a release build (tests themselves run in debug mode).
   @visibleForTesting
@@ -925,6 +930,32 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 150), () => _store.write(jsonEncode(_toJson())));
+  }
+
+  /// Everything FitTrack holds, as a JSON file to keep or move to another device. API keys
+  /// are not in it: they stay in the device's secure storage.
+  String exportBackup() =>
+      const JsonEncoder.withIndent(' ')
+          .convert({'app': 'FitTrack', 'exportedAt': DateTime.now().toIso8601String(), ..._toJson()});
+
+  /// Replaces everything with a backup made by [exportBackup].
+  /// Throws a [FormatException] for anything that isn't one, leaving the current data alone.
+  Future<void> importBackup(String raw) async {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      decoded = null;
+    }
+    if (decoded is! Map || decoded['app'] != 'FitTrack' || decoded['v'] is! num) {
+      throw const FormatException('That file isn’t a FitTrack backup.');
+    }
+    _fromJson(decoded.cast<String, dynamic>());
+    if (isSample && !demoAllowed) _removeSampleData();
+    if (!isSample) _syncWeightToTrend();
+    _weeklyReplan();
+    _changed();
+    await flush();
   }
 
   /// Writes immediately (used by tests and on app pause).
