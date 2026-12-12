@@ -102,7 +102,7 @@ class ProfileSection extends StatelessWidget {
           showSelectedIcon: false,
           onSelectionChanged: (s) => update((p) => p.goal = s.first),
         ),
-        if (p.goal != WeightGoal.maintain) ...[const SizedBox(height: S.md), _TargetGroup(profile: p, update: update)],
+        if (p.goal != WeightGoal.maintain) ...[const SizedBox(height: S.md), TargetGroup(profile: p, update: update)],
         Padding(
           padding: const EdgeInsets.fromLTRB(6, S.sm, 6, S.md),
           child: BlurSwitcher(
@@ -169,6 +169,7 @@ class ProfileSection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, S.md),
               child: DropdownButtonFormField<ActivityLevel>(
+                itemHeight: 60,
                 initialValue: p.activity,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Activity level'),
@@ -178,7 +179,7 @@ class ProfileSection extends StatelessWidget {
                   for (final a in ActivityLevel.values)
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Text('${a.title} (${a.detail.toLowerCase()})', overflow: TextOverflow.ellipsis),
+                      child: Text(a.title, overflow: TextOverflow.ellipsis),
                     ),
                 ],
                 items: [
@@ -188,7 +189,18 @@ class ProfileSection extends StatelessWidget {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Text('${a.title} (${a.detail.toLowerCase()})', overflow: TextOverflow.ellipsis),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(a.title, overflow: TextOverflow.ellipsis),
+                                Text(
+                                  a.detail,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall!.copyWith(color: t.muted),
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(width: S.md),
                           Text(
@@ -310,9 +322,9 @@ String goalLine(UserProfile p, double calories, double tdee) {
       'so TDEE\u00A0$adj.$floor$next';
 }
 
-/// Target weight and the date to reach it, for a cut or gain.
-class _TargetGroup extends StatelessWidget {
-  const _TargetGroup({required this.profile, required this.update});
+/// Target weight and the date to reach it, for a cut or gain (Profile and onboarding).
+class TargetGroup extends StatelessWidget {
+  const TargetGroup({super.key, required this.profile, required this.update});
   final UserProfile profile;
   final void Function(void Function(UserProfile p) change) update;
 

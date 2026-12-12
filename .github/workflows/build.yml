@@ -142,7 +142,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/" --build-number "$BUILD_NUMBER" --build-name "2.0.$BUILD_NUMBER" --dart-define=FITTRACK_BUILD="$BUILD_NUMBER" --dart-define=FITTRACK_WEB_APP=true
+      - run: flutter build web --wasm --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/" --build-number "$BUILD_NUMBER" --build-name "2.0.$BUILD_NUMBER" --dart-define=FITTRACK_BUILD="$BUILD_NUMBER" --dart-define=FITTRACK_WEB_APP=true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: flutter/build/web

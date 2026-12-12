@@ -11,6 +11,7 @@ import '../../models/nutrients.dart';
 import '../../models/profile.dart';
 import '../../models/util.dart';
 import '../../services/ai_vision.dart';
+import '../../services/label_ocr.dart';
 import '../../services/platform_caps.dart';
 import '../../services/updates.dart';
 import '../../widgets/backup.dart';
@@ -211,9 +212,11 @@ class TargetsSection extends StatelessWidget {
           label: 'Steps',
           sub: Theme.of(context).platform == TargetPlatform.android
               ? 'From Samsung Health'
-              : PlatformCaps.hideHealth
+              : PlatformCaps.stepsShortcut
               ? 'From Apple Health via Shortcuts, or typed in'
-              : 'From Apple Health or Samsung Health',
+              : PlatformCaps.hasHealthStore
+              ? 'From Apple Health or Samsung Health'
+              : 'Typed in on the Today screen',
           trailing: NumberInput(
             value: state.stepGoal.toDouble(),
             unit: 'steps',
@@ -555,7 +558,9 @@ class _AISectionState extends State<_AISection> {
         Padding(
           padding: const EdgeInsets.fromLTRB(6, S.sm, 6, 0),
           child: Text(
-            'Needed for meal-photo estimates. Nutrition labels are read on your phone without a key; with one, the AI reads them instead. The key stays in this device’s secure storage.',
+            LabelOcr.isAvailable
+                ? 'Needed for meal-photo estimates. Nutrition labels are read on your phone without a key; with one, the AI reads them instead. The key stays in this device’s secure storage.'
+                : 'Needed for meal-photo estimates and for reading nutrition labels. The key stays in this browser’s storage on this device.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
@@ -586,7 +591,7 @@ class _DataSectionState extends State<_DataSection> {
         FRow(
           leading: FIcon(Symbols.download, color: t.muted),
           label: 'Back up my data',
-          sub: 'Save everything to a file, to keep or move to another device',
+          sub: '${lastBackupText(state.lastBackupAt, DateTime.now())} · saves everything to a file',
           onTap: () => saveBackup(context),
         ),
         FRow(

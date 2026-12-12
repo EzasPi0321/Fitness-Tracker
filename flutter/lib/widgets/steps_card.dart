@@ -219,7 +219,7 @@ class _StepsSheetState extends State<_StepsSheet> {
             ),
             const SizedBox(height: S.xl),
             FilledButton(onPressed: (_value ?? -1) >= 0 ? _save : null, child: const Text('Save')),
-            if (PlatformCaps.hideHealth) ...[
+            if (PlatformCaps.stepsShortcut) ...[
               const SizedBox(height: S.sm),
               TextButton(
                 onPressed: () {

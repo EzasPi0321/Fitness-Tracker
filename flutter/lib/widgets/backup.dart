@@ -4,8 +4,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/app_state.dart';
+import '../design/motion.dart';
+import '../design/tokens.dart';
 import 'common.dart';
 
 /// Saves everything to a JSON file the person keeps or moves to another device.
@@ -23,8 +26,10 @@ Future<void> saveBackup(BuildContext context) async {
     if (!context.mounted) return;
     // The web download gives nothing back, so it can't tell a save from a cancel.
     if (kIsWeb) {
+      state.markBackedUp();
       showToast(context, 'Backup downloaded: $name');
     } else if (saved != null) {
+      state.markBackedUp();
       showToast(context, 'Backup saved');
     }
   } catch (_) {
@@ -88,4 +93,65 @@ Future<bool> restoreBackup(BuildContext context) async {
     showToast(context, 'Restored ${NumberFormat.decimalPattern().format(n)} food ${n == 1 ? 'log' : 'logs'}');
   }
   return true;
+}
+
+/// "Last backup 12 days ago", for the Settings row.
+String lastBackupText(DateTime? at, DateTime now) {
+  if (at == null) return 'Never backed up yet';
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+  if (days <= 0) return 'Last backup today';
+  if (days == 1) return 'Last backup yesterday';
+  return 'Last backup $days days ago';
+}
+
+/// A nudge on Today when a backup is overdue (see [AppState.backupDue]).
+class BackupBanner extends StatelessWidget {
+  const BackupBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    if (!state.backupDue) return const SizedBox.shrink();
+    final t = FT.of(context);
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: S.lg),
+      child: Rise(
+        always: true,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(S.lg, S.md, S.sm, S.md),
+          decoration: BoxDecoration(
+            color: t.raised,
+            borderRadius: BorderRadius.circular(S.radiusControl + 4),
+            border: Border.all(color: t.border),
+          ),
+          child: Row(
+            children: [
+              FIcon(Symbols.download, color: t.fg, weight: FontWeight.w600),
+              const SizedBox(width: S.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Time for a backup', style: tt.titleSmall),
+                    Text(
+                      '${lastBackupText(state.lastBackupAt, DateTime.now())}. Your log lives only on this device.',
+                      style: tt.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: S.sm),
+              FilledButton(onPressed: () => saveBackup(context), child: const Text('Back up')),
+              IconButton(
+                tooltip: 'Not now',
+                onPressed: state.snoozeBackup,
+                icon: FIcon(Symbols.close, size: 20, color: t.muted, weight: FontWeight.w500),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

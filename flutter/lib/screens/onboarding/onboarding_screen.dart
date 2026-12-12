@@ -9,9 +9,10 @@ import '../../models/profile.dart';
 import '../../models/util.dart';
 import '../../services/platform_caps.dart';
 import '../../widgets/backup.dart';
+import '../settings/profile_section.dart';
 import '../../widgets/common.dart';
 
-enum _Step { welcome, health, body, activity, goal, plan }
+enum _Step { welcome, health, body, activity, goal, target, plan }
 
 /// First run, or "Recalculate from my profile". One decision per screen (Hick's law), and the
 /// plan screen shows the numbers in three chunks: resting burn, maintenance, target.
@@ -48,6 +49,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _Step.body,
     _Step.activity,
     _Step.goal,
+    if (_draft.goal != WeightGoal.maintain) _Step.target,
     _Step.plan,
   ];
 
@@ -75,6 +77,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ..weightKg = _draft.weightKg
           ..activity = _draft.activity
           ..goal = _draft.goal
+          ..targetWeightKg = _draft.targetWeightKg
+          ..targetDate = _draft.targetDate
           ..usesMetric = _draft.usesMetric
           ..name = _draft.name
           ..targets = _draft.targets;
@@ -207,8 +211,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       (g) => g == WeightGoal.gain ? 'Lean surplus of about ${Energy.format(300)}' : g.detail,
       (g) => setState(() => _draft.goal = g),
     ),
+    _Step.target => _target(context),
     _Step.plan => _plan(context),
   };
+
+  /// Cut or gain: where to, and by when. Optional; without it the goal keeps its default pace.
+  Widget _target(BuildContext context) {
+    final t = FT.of(context);
+    final tt = Theme.of(context).textTheme;
+    final plan = _draft.plan;
+    final lose = _draft.goal == WeightGoal.lose;
+    return ListView(
+      padding: const EdgeInsets.all(S.xl),
+      children: [
+        Text(lose ? 'Where’s the cut taking you?' : 'Where’s the gain taking you?', style: tt.headlineMedium),
+        const SizedBox(height: S.sm),
+        Text(
+          'Optional. With a target weight and a date, your daily goal is set to get there at a safe pace. '
+          'You can change both later in Profile.',
+          style: tt.bodyMedium!.copyWith(color: t.muted),
+        ),
+        const SizedBox(height: S.xl),
+        TargetGroup(profile: _draft, update: (change) => setState(() => change(_draft))),
+        const SizedBox(height: S.md),
+        Text(goalLine(_draft, plan.targets.calories, plan.tdee), style: tt.bodySmall),
+      ],
+    );
+  }
 
   Widget _welcome(BuildContext context) {
     final t = FT.of(context);

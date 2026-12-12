@@ -78,8 +78,9 @@ void main() {
     expect(s.profile!.goal.name, 'lose');
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Phone only'), 300, scrollable: find.byType(Scrollable).last);
-    expect(find.text('Phone only'), findsOneWidget);
+    // No health store on a desktop: the Health section is left out rather than shown dead.
+    await tester.scrollUntilVisible(find.text('Back up my data'), 300, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Phone only'), findsNothing);
   }, variant: desktop);
 
   testWidgets('a meal\'s Add offers every way to log, and manual entry logs into that meal', (tester) async {
