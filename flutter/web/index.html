@@ -53,6 +53,20 @@
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   </script>
+  <script>
+    // iPhone Safari only plays camera video inside the page when the element is marked
+    // playsinline and muted. The barcode scanner plugin sets neither, so set them before play().
+    (function () {
+      var play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        if (this instanceof HTMLVideoElement && this.srcObject) {
+          this.setAttribute('playsinline', '');
+          this.muted = true;
+        }
+        return play.apply(this, arguments);
+      };
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
