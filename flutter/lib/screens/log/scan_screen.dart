@@ -6,6 +6,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../design/tokens.dart';
 import '../../widgets/common.dart';
+import 'log_flows.dart' show BarcodeDialog;
 
 /// Full-screen barcode scanner (phone apps and a phone's browser). Returns the first product barcode it reads.
 class ScanScreen extends StatefulWidget {
@@ -55,18 +56,7 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   Future<void> _type() async {
-    final ctl = TextEditingController();
-    final code = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Type barcode'),
-        content: TextField(controller: ctl, autofocus: true, keyboardType: TextInputType.number),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Look up')),
-        ],
-      ),
-    );
+    final code = await showDialog<String>(context: context, builder: (_) => const BarcodeDialog());
     if (code != null && code.trim().isNotEmpty && mounted) Navigator.pop(context, code);
   }
 

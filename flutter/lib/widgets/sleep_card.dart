@@ -304,7 +304,7 @@ class _SleepSheetState extends State<_SleepSheet> {
             const SizedBox(height: S.sm),
             TextButton(
               onPressed: _delete,
-              child: Text('Remove this night', style: TextStyle(color: t.over)),
+              child: Text('Remove this night', style: TextStyle(color: t.overText)),
             ),
           ],
         ],

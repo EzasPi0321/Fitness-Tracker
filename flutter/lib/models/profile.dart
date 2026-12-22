@@ -22,9 +22,9 @@ enum ActivityLevel {
 }
 
 enum WeightGoal {
-  lose('Lose Weight', 'About 0.5 kg (1 lb) per week', -500),
-  maintain('Maintain Weight', 'Stay where you are', 0),
-  gain('Build Muscle', 'Lean surplus of ~300 kcal', 300);
+  lose('Lose weight', 'About 0.5 kg (1 lb) per week', -500),
+  maintain('Maintain weight', 'Stay where you are', 0),
+  gain('Gain weight', 'Lean surplus of ~300 kcal', 300);
 
   const WeightGoal(this.title, this.detail, this.calorieAdjustment);
   final String title;
@@ -342,3 +342,7 @@ class UserProfile {
     weightTypedAt: j['wTyped'] is num ? DateTime.fromMillisecondsSinceEpoch((j['wTyped'] as num).toInt()) : null,
   );
 }
+
+/// "70.2 kg", or in pounds.
+String formatWeight(double kg, {required bool metric, int digits = 1}) =>
+    '${(metric ? kg : kg * poundsPerKilogram).toStringAsFixed(digits)} ${metric ? 'kg' : 'lb'}';

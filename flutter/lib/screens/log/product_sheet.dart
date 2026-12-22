@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../data/app_state.dart';
 import '../../design/tokens.dart';
@@ -10,14 +11,16 @@ import 'log_flows.dart';
 
 enum _Unit { servings, grams }
 
-Future<void> showProductSheet(BuildContext context, FoodProduct product, {required DateTime day, DateTime? at}) {
-  return showModalBottomSheet(
+/// Completes with true once the food is logged.
+Future<bool> showProductSheet(BuildContext context, FoodProduct product, {required DateTime day, DateTime? at}) async {
+  final logged = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 560),
     builder: (_) => _ProductSheet(product: product, day: day, at: at),
   );
+  return logged ?? false;
 }
 
 class _ProductSheet extends StatefulWidget {
@@ -70,7 +73,7 @@ class _ProductSheetState extends State<_ProductSheet> {
     );
     if (p.customFoodId != null) state.markCustomFoodUsed(p.customFoodId!);
     final nav = Navigator.of(context);
-    nav.pop();
+    nav.pop(true);
     nav.popUntil((r) => r.isFirst);
     await logAndCelebrate(nav.context, [entry]);
   }
@@ -112,7 +115,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(p.name, style: tt.headlineSmall),
+                      ScreenTitle(p.name, style: tt.headlineSmall),
                       if (p.brand != null) Text(p.brand!, style: tt.bodyMedium!.copyWith(color: t.muted)),
                     ],
                   ),
@@ -157,7 +160,13 @@ class _ProductSheetState extends State<_ProductSheet> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      NumberInput(value: value, maxDigits: 2, width: 90, onChanged: set),
+                      NumberInput(
+                        label: _unit == _Unit.servings ? 'Servings' : (p.liquid ? 'Millilitres' : 'Grams'),
+                        value: value,
+                        maxDigits: 2,
+                        width: 90,
+                        onChanged: set,
+                      ),
                       const SizedBox(width: S.sm),
                       Stepper2(
                         minusEnabled: (value ?? 0) > step,
@@ -204,6 +213,15 @@ class _ProductSheetState extends State<_ProductSheet> {
               onSelectionChanged: (s) => setState(() => _meal = s.first),
             ),
             const SizedBox(height: S.xl),
+            // Easy to forget which day is open: say so when it isn't today.
+            if (!sameDay(widget.day, DateTime.now())) ...[
+              Text(
+                'Logs to ${DateFormat('EEEE d MMMM').format(widget.day)}',
+                style: tt.bodyMedium!.copyWith(color: t.warnText),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: S.sm),
+            ],
             FilledButton(
               onPressed: n == null || (value ?? 0) <= 0 ? null : _log,
               child: Text(n == null ? 'Log' : 'Log ${Energy.format(n.calories)}'),

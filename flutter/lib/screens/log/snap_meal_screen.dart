@@ -156,7 +156,7 @@ class _SnapMealScreenState extends State<SnapMealScreen> {
         ),
         if (_fixError != null) ...[
           const SizedBox(height: S.xs),
-          Text(_fixError!, style: tt.bodySmall!.copyWith(color: t.over)),
+          Text(_fixError!, style: tt.bodySmall!.copyWith(color: t.overText)),
         ],
       ],
     );
@@ -410,7 +410,7 @@ class _SnapMealScreenState extends State<SnapMealScreen> {
               Builder(
                 builder: (context) {
                   final n = _dishes(a).length;
-                  return Text('$n food${n == 1 ? '' : 's'} found', style: tt.headlineSmall);
+                  return ScreenTitle('$n food${n == 1 ? '' : 's'} found', style: tt.headlineSmall);
                 },
               ),
               if (a.notes.isNotEmpty)
@@ -551,6 +551,7 @@ class DetectedCard extends StatelessWidget {
                   Row(
                     children: [
                       NumberInput(
+                        label: '${item.name} amount',
                         value: item.grams,
                         unit: water ? 'ml' : 'g',
                         width: 100,

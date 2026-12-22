@@ -60,7 +60,7 @@ class BodyFatCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Body fat', style: tt.titleLarge),
+              ScreenTitle('Body fat', style: tt.titleLarge),
               const SizedBox(height: 2),
               Text(
                 latest == null ? 'No readings yet' : _describe(latest),
@@ -170,6 +170,15 @@ class BodyFatCard extends StatelessWidget {
           ],
           const SizedBox(height: S.lg),
           for (final r in readings.reversed.take(3)) _ReadingRow(reading: r),
+          if (readings.length > 3)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => _showAllReadings(context, readings),
+                child: Text('See all ${readings.length}'),
+              ),
+            ),
         ],
       ),
     );
@@ -184,6 +193,44 @@ class BodyFatCard extends StatelessWidget {
       BodyFatSource.typed => 'Latest reading · $when',
     };
   }
+}
+
+/// Every reading, newest first. Health's readings are fetched once by the caller; the ones kept
+/// here are read live, so a removed reading leaves the list straight away.
+Future<void> _showAllReadings(BuildContext context, List<BodyFatEntry> shown) {
+  final fromHealth = shown.where((r) => r.source == BodyFatSource.health).toList();
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 480),
+    builder: (c) {
+      final all = [...AppScope.of(c).bodyFatByDate, ...fromHealth]..sort((a, b) => b.at.compareTo(a.at));
+      // Its own Scaffold, so "removed · Undo" shows over the sheet instead of behind it.
+      return SizedBox(
+        height: MediaQuery.sizeOf(c).height * 0.8,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.md),
+                child: ScreenTitle('Body fat readings', style: Theme.of(c).textTheme.headlineSmall),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xxl),
+                  itemCount: all.length,
+                  itemBuilder: (_, i) => _ReadingRow(reading: all[i]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _Stat extends StatelessWidget {
@@ -427,104 +474,114 @@ class _Trend extends StatelessWidget {
     final hasEstimate = readings.any((r) => r.source.isEstimate);
     final hasMeasured = readings.any((r) => !r.source.isEstimate);
 
-    final chart = SizedBox(
-      height: 150,
-      child: RepaintBoundary(
-        child: LineChart(
-          duration: Motion.of(context, Motion.slow),
-          curve: Motion.standard,
-          LineChartData(
-            minX: 0,
-            maxX: span,
-            minY: lo,
-            maxY: hi,
-            gridData: FlGridData(
-              drawVerticalLine: false,
-              horizontalInterval: interval,
-              getDrawingHorizontalLine: (_) => FlLine(color: t.border.withValues(alpha: 0.5), strokeWidth: 0.6),
-            ),
-            borderData: FlBorderData(show: false),
-            titlesData: FlTitlesData(
-              topTitles: const AxisTitles(),
-              rightTitles: const AxisTitles(),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 24,
-                  interval: math.max(1, span / 3),
-                  getTitlesWidget: (v, meta) => SideTitleWidget(
-                    meta: meta,
-                    fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
-                    child: Text(
-                      DateFormat('d MMM').format(start.add(Duration(minutes: (v * 1440).round()))),
-                      style: tt.labelSmall!.copyWith(color: t.muted),
+    final chart = Semantics(
+      container: true,
+      image: true,
+      label: 'Body fat chart',
+      value:
+          'From ${_pct(readings.first.percent)}% on ${DateFormat('d MMM').format(readings.first.at)} '
+          'to ${_pct(readings.last.percent)}% on ${DateFormat('d MMM').format(readings.last.at)}',
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 150,
+        child: LayoutBuilder(
+          builder: (context, c) => LineChart(
+            duration: Motion.of(context, Motion.slow),
+            curve: Motion.standard,
+            LineChartData(
+              minX: 0,
+              maxX: span,
+              minY: lo,
+              maxY: hi,
+              gridData: FlGridData(
+                drawVerticalLine: false,
+                horizontalInterval: interval,
+                getDrawingHorizontalLine: (_) => FlLine(color: t.border.withValues(alpha: 0.5), strokeWidth: 0.6),
+              ),
+              borderData: FlBorderData(show: false),
+              titlesData: FlTitlesData(
+                topTitles: const AxisTitles(),
+                rightTitles: const AxisTitles(),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 24,
+                    // Two dates where four would run together.
+                    interval: math.max(1, span / (c.maxWidth < 260 ? 1 : 3)),
+                    getTitlesWidget: (v, meta) => SideTitleWidget(
+                      meta: meta,
+                      fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
+                      child: Text(
+                        DateFormat('d MMM').format(start.add(Duration(minutes: (v * 1440).round()))),
+                        style: tt.labelSmall!.copyWith(color: t.muted),
+                      ),
+                    ),
+                  ),
+                ),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 36,
+                    interval: interval,
+                    getTitlesWidget: (v, meta) => SideTitleWidget(
+                      meta: meta,
+                      child: Text(
+                        '${v.toStringAsFixed(0)}%',
+                        style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                      ),
                     ),
                   ),
                 ),
               ),
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 36,
-                  interval: interval,
-                  getTitlesWidget: (v, meta) => SideTitleWidget(
-                    meta: meta,
-                    child: Text(
-                      '${v.toStringAsFixed(0)}%',
-                      style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+              lineTouchData: LineTouchData(
+                touchTooltipData: LineTouchTooltipData(
+                  getTooltipColor: (_) => t.raised,
+                  tooltipBorder: BorderSide(color: t.border),
+                  tooltipBorderRadius: BorderRadius.circular(12),
+                  fitInsideHorizontally: true,
+                  fitInsideVertically: true,
+                  getTooltipItems: (spots) => [
+                    for (final s in spots)
+                      LineTooltipItem(
+                        '${_pct(s.y)}%\n',
+                        tt.titleSmall!.copyWith(fontFeatures: tabular),
+                        children: [
+                          TextSpan(
+                            text:
+                                '${DateFormat('EEE d MMM').format(readings[s.spotIndex].at)}'
+                                '${readings[s.spotIndex].source.isEstimate ? ' · estimate' : ''}',
+                            style: tt.bodySmall,
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+              lineBarsData: [
+                LineChartBarData(
+                  spots: [for (final r in readings) FlSpot(x(r.at), r.percent)],
+                  isCurved: true,
+                  curveSmoothness: 0.3,
+                  preventCurveOverShooting: true,
+                  barWidth: 2,
+                  isStrokeCapRound: true,
+                  color: o.toColor(),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: oklchStops([o.withAlpha(0.14), o.withAlpha(0)], steps: 6),
                     ),
                   ),
-                ),
-              ),
-            ),
-            lineTouchData: LineTouchData(
-              touchTooltipData: LineTouchTooltipData(
-                getTooltipColor: (_) => t.raised,
-                tooltipBorder: BorderSide(color: t.border),
-                tooltipBorderRadius: BorderRadius.circular(12),
-                fitInsideHorizontally: true,
-                fitInsideVertically: true,
-                getTooltipItems: (spots) => [
-                  for (final s in spots)
-                    LineTooltipItem(
-                      '${_pct(s.y)}%\n',
-                      tt.titleSmall!.copyWith(fontFeatures: tabular),
-                      children: [
-                        TextSpan(
-                          text:
-                              '${DateFormat('EEE d MMM').format(readings[s.spotIndex].at)}'
-                              '${readings[s.spotIndex].source.isEstimate ? ' · estimate' : ''}',
-                          style: tt.bodySmall,
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ),
-            lineBarsData: [
-              LineChartBarData(
-                spots: [for (final r in readings) FlSpot(x(r.at), r.percent)],
-                isCurved: true,
-                curveSmoothness: 0.3,
-                preventCurveOverShooting: true,
-                barWidth: 2,
-                isStrokeCapRound: true,
-                color: o.toColor(),
-                belowBarData: BarAreaData(
-                  show: true,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: oklchStops([o.withAlpha(0.14), o.withAlpha(0)], steps: 6),
+                  dotData: FlDotData(
+                    getDotPainter: (spot, _, _, i) => readings[i].source.isEstimate
+                        ? FlDotCirclePainter(radius: 3.5, color: t.surface, strokeWidth: 2, strokeColor: o.toColor())
+                        : FlDotCirclePainter(radius: 4, color: o.toColor(), strokeWidth: 2, strokeColor: t.surface),
                   ),
                 ),
-                dotData: FlDotData(
-                  getDotPainter: (spot, _, _, i) => readings[i].source.isEstimate
-                      ? FlDotCirclePainter(radius: 3.5, color: t.surface, strokeWidth: 2, strokeColor: o.toColor())
-                      : FlDotCirclePainter(radius: 4, color: o.toColor(), strokeWidth: 2, strokeColor: t.surface),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -647,7 +704,7 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
     final key = await state.keys.read(state.visionProvider.keyName);
     if (key.trim().isEmpty) {
       return _fail(
-        ocrError ?? 'Reading reports here needs an AI key in Settings. The phone app reads them without one.',
+        ocrError ?? 'Reading reports here needs an AI key in You › Settings. The phone app reads them without one.',
       );
     }
     final service = AIVisionService(provider: state.visionProvider, apiKey: key, model: state.visionModel);
@@ -805,7 +862,7 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Log body fat', style: tt.headlineSmall),
+        ScreenTitle('Log body fat', style: tt.headlineSmall),
         const SizedBox(height: S.xs),
         Text(
           'Compare readings from the same method: scales, scans and photos each read differently.',
@@ -819,13 +876,13 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
               'Read a report',
               canReadReport
                   ? 'Screenshot from InBody, DEXA or a smart-scale app'
-                  : 'Needs an AI key in Settings, or the phone app',
+                  : 'Needs an AI key in You › Settings, or the phone app',
               canReadReport ? _readReport : null,
             ),
             option(
               Symbols.accessibility_new,
               'Estimate from a photo',
-              _hasKey ? 'A rough guide, give or take a few %' : 'Needs an AI key in Settings',
+              _hasKey ? 'A rough guide, give or take a few %' : 'Needs an AI key in You › Settings',
               _hasKey
                   ? () {
                       _source = BodyFatSource.photo;
@@ -866,7 +923,7 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Estimate from a photo', style: tt.headlineSmall),
+        ScreenTitle('Estimate from a photo', style: tt.headlineSmall),
         const SizedBox(height: S.xs),
         Text('A photo gives a range, not an exact number. For the steadiest estimate:', style: tt.bodyMedium),
         const SizedBox(height: S.md),
@@ -946,7 +1003,13 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
           children: [
             FRow(
               label: 'Body fat',
-              trailing: NumberInput(value: v, unit: '%', maxDigits: 1, onChanged: (x) => setState(() => _value = x)),
+              trailing: NumberInput(
+                label: 'Body fat',
+                value: v,
+                unit: '%',
+                maxDigits: 1,
+                onChanged: (x) => setState(() => _value = x),
+              ),
             ),
             FRow(
               label: 'Date',
@@ -977,7 +1040,7 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
         ),
         if (v != null && !valid) ...[
           const SizedBox(height: S.sm),
-          Text('Enter a value between 2 and 70%.', style: tt.bodySmall!.copyWith(color: t.over)),
+          Text('Enter a value between 2 and 70%.', style: tt.bodySmall!.copyWith(color: t.overText)),
         ],
         const SizedBox(height: S.xl),
         FilledButton(onPressed: valid ? _save : null, child: const Text('Save')),

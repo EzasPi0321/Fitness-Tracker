@@ -25,6 +25,7 @@ class Squishy extends StatefulWidget {
     this.haptic = false,
     this.semanticLabel,
     this.enabled = true,
+    this.selected,
   });
 
   final Widget child;
@@ -35,6 +36,9 @@ class Squishy extends StatefulWidget {
   final bool haptic;
   final String? semanticLabel;
   final bool enabled;
+
+  /// Set when this is one choice of several: whether it's the chosen one, for screen readers.
+  final bool? selected;
 
   @override
   State<Squishy> createState() => _SquishyState();
@@ -109,12 +113,18 @@ class _SquishyState extends State<Squishy> with SingleTickerProviderStateMixin {
     return Semantics(
       button: true,
       enabled: _active,
+      selected: widget.selected,
+      inMutuallyExclusiveGroup: widget.selected == null ? null : true,
       label: widget.semanticLabel,
       child: FocusableActionDetector(
         enabled: _active,
         mouseCursor: _active ? SystemMouseCursors.click : MouseCursor.defer,
         onShowFocusHighlight: (v) => setState(() => _focused = v),
-        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => _tap())},
+        actions: {
+          // Space, and Enter: on the web Flutter sends Enter as its own intent.
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => _tap()),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: (_) => _tap()),
+        },
         child: HitSlop(
           slop: widget.hitSlop,
           child: GestureDetector(
@@ -124,7 +134,8 @@ class _SquishyState extends State<Squishy> with SingleTickerProviderStateMixin {
             onTapCancel: _up,
             onTap: _active ? _tap : null,
             onLongPress: widget.onLongPress,
-            child: child,
+            // One Tab stop: a button drawn inside this one is only its looks.
+            child: ExcludeFocus(child: child),
           ),
         ),
       ),

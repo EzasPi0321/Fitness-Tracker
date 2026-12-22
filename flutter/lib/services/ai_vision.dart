@@ -227,7 +227,7 @@ class LabelReading {
 class VisionException implements Exception {
   const VisionException(this.message);
   final String message;
-  static const missingKey = VisionException('Add an API key in Settings › AI Photo Estimates.');
+  static const missingKey = VisionException('Add an API key in You › Settings › AI photo estimates.');
   static const empty = VisionException('The AI service returned no result. Please try again.');
   static const invalidJson = VisionException("The AI response wasn’t in the expected format. Please try again.");
   @override
@@ -253,6 +253,8 @@ class AIVisionService {
   final String apiKey;
   final String model;
   final http.Client _client;
+
+  static const _claudeVersion = '2026-10-21';
 
   static const instructions = '''
 You are a meticulous registered dietitian analysing a photo of a meal.
@@ -460,20 +462,22 @@ Respond with JSON only.''';
   /// Turns "for breakfast I had two eggs on toast, lunch was a chicken salad..." into items,
   /// each with the meal it belongs to. [now] tells the model the time of day for anything
   /// said without a meal. Text only, so it costs a fraction of a photo.
-  Future<SpokenMeals> analyzeSpokenMeals(String said, {required DateTime now}) async {
+  Future<SpokenMeals> analyzeSpokenMeals(String said, {required DateTime now, MealType? meal}) async {
     if (apiKey.trim().isEmpty) throw VisionException.missingKey;
     if (said.trim().isEmpty) throw const VisionException('Say or type what you ate first.');
     if (model == AiModel.smartId) {
       try {
-        final quick = await _as(AiModel.quickModel).analyzeSpokenMeals(said, now: now);
+        final quick = await _as(AiModel.quickModel).analyzeSpokenMeals(said, now: now, meal: meal);
         if (!quick.needsCarefulLook) return quick;
       } on VisionException catch (e) {
         if (_isConnection(e)) rethrow;
       }
-      return _as(AiModel.carefulModel).analyzeSpokenMeals(said, now: now);
+      return _as(AiModel.carefulModel).analyzeSpokenMeals(said, now: now, meal: meal);
     }
     final h = now.hour, m = now.minute.toString().padLeft(2, '0');
-    final userText = 'It is $h:$m now. What I ate: "${said.trim()}"';
+    final userText =
+        'It is $h:$m now. What I ate: "${said.trim()}"'
+        '${meal == null ? '' : ' Anything I didn’t name a meal for was ${meal == MealType.snack ? 'a snack' : meal.name}.'}';
     final raw = switch (provider) {
       VisionProvider.gemini => await _gemini(null, userText, spokenInstructions, spokenSchema(provider)),
       VisionProvider.openAI => await _openAI(
@@ -734,7 +738,7 @@ fat given. Respond with JSON only.''';
       Uri.parse('https://api.anthropic.com/v1/messages'),
       {
         'x-api-key': apiKey,
-        'anthropic-version': '2026-10-21',
+        'anthropic-version': _claudeVersion,
         if (!model.startsWith('claude-haiku')) 'anthropic-beta': 'server-side-fallback-2026-07-01',
         // The web build calls the API straight from the browser with the user's own key.
         if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true',
@@ -756,6 +760,44 @@ fat given. Respond with JSON only.''';
       ),
     );
     return claudeText(json);
+  }
+
+  /// Asks the provider whether it accepts [key], by listing its models: free, and it sends
+  /// nothing of the user's. Throws a [VisionException] saying what's wrong.
+  static Future<void> checkKey(VisionProvider provider, String key, {http.Client? client}) async {
+    final (url, headers) = switch (provider) {
+      VisionProvider.claude => (
+        'https://api.anthropic.com/v1/models?limit=1',
+        {
+          'x-api-key': key,
+          'anthropic-version': _claudeVersion,
+          if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true',
+        },
+      ),
+      VisionProvider.gemini => (
+        'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
+        {'x-goog-api-key': key},
+      ),
+      VisionProvider.openAI => ('https://api.openai.com/v1/models', {'Authorization': 'Bearer $key'}),
+    };
+    final c = client ?? http.Client();
+    final http.Response res;
+    try {
+      res = await c.get(Uri.parse(url), headers: headers).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      throw const VisionException('Couldn’t reach the AI service to test it. Check your connection.');
+    } finally {
+      if (client == null) c.close();
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) return;
+    // Google answers 400 for a key it doesn't know.
+    final refused =
+        const {401, 403}.contains(res.statusCode) || provider == VisionProvider.gemini && res.statusCode == 400;
+    throw VisionException(
+      refused
+          ? '${provider.displayName} didn’t accept this key. Check you copied all of it.'
+          : 'Couldn’t test the key just now (${res.statusCode}). Try again in a minute.',
+    );
   }
 
   /// Pulls the JSON text out of a Messages API response, checking the stop reason first.

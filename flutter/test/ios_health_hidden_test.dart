@@ -39,13 +39,15 @@ void main() {
     expect(find.textContaining('Connect'), findsWidgets);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('iPhone: Settings has no Health section; Profile keeps a steps target', (tester) async {
+  testWidgets('iPhone: Settings has no Health section; the targets keep steps', (tester) async {
     await pump(tester, sample: true);
-    await tester.tap(find.text('Settings').last);
+    await tester.tap(find.text('You').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Health sync'), findsNothing);
     expect(find.text('Apple Health'), findsNothing);
-    await tester.tap(find.text('Profile').last);
+    await tester.tap(find.text('Profile and targets'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Sleep').last, 300, scrollable: find.byType(Scrollable).first);
     // Steps are back, from the Apple Health shortcut or typed in.

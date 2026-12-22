@@ -24,10 +24,25 @@ Future<void> saveBackup(BuildContext context) async {
       dialogTitle: 'Save your FitTrack backup',
     );
     if (!context.mounted) return;
-    // The web download gives nothing back, so it can't tell a save from a cancel.
+    // The web download gives nothing back, so it can't tell a save from a cancel: ask, rather
+    // than call a backup done that may not exist.
     if (kIsWeb) {
-      state.markBackedUp();
-      showToast(context, 'Backup downloaded: $name');
+      final done = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Did the file save?'),
+          content: Text('Look for $name in Files or your downloads.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Try again')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes, it’s saved')),
+          ],
+        ),
+      );
+      if (done == true) {
+        state.markBackedUp();
+      } else if (done == false && context.mounted) {
+        await saveBackup(context);
+      }
     } else if (saved != null) {
       state.markBackedUp();
       showToast(context, 'Backup saved');
@@ -71,7 +86,7 @@ Future<bool> restoreBackup(BuildContext context) async {
         title: const Text('Replace what’s here?'),
         content: const Text(
           'Restoring replaces every log, weight and setting on this device with the backup. '
-          'This can’t be undone.',
+          'You can undo it straight afterwards.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep mine')),
@@ -82,15 +97,23 @@ Future<bool> restoreBackup(BuildContext context) async {
     if (ok != true || !context.mounted) return false;
   }
 
+  final before = hasData ? state.snapshot() : null;
+  // Restoring swaps the whole screen out, so hold on to what shows the message.
+  final host = Navigator.of(context, rootNavigator: true).context;
   try {
     await state.importBackup(raw);
   } on FormatException catch (e) {
     if (context.mounted) showToast(context, e.message);
     return false;
   }
-  if (context.mounted) {
+  if (host.mounted) {
     final n = state.entries.length;
-    showToast(context, 'Restored ${NumberFormat.decimalPattern().format(n)} food ${n == 1 ? 'log' : 'logs'}');
+    showToast(
+      host,
+      'Restored ${NumberFormat.decimalPattern().format(n)} food ${n == 1 ? 'log' : 'logs'}',
+      actionLabel: before == null ? null : 'Undo',
+      onAction: before == null ? null : () => state.restoreSnapshot(before),
+    );
   }
   return true;
 }
@@ -125,30 +148,49 @@ class BackupBanner extends StatelessWidget {
             borderRadius: BorderRadius.circular(S.radiusControl + 4),
             border: Border.all(color: t.border),
           ),
-          child: Row(
-            children: [
-              FIcon(Symbols.download, color: t.fg, weight: FontWeight.w600),
-              const SizedBox(width: S.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Time for a backup', style: tt.titleSmall),
-                    Text(
-                      '${lastBackupText(state.lastBackupAt, DateTime.now())}. Your log lives only on this device.',
-                      style: tt.bodySmall,
+          child: LayoutBuilder(
+            builder: (context, c) {
+              // On a narrow phone the button goes under the text instead of crushing it.
+              final narrow = c.maxWidth < 320;
+              final button = FilledButton(onPressed: () => saveBackup(context), child: const Text('Back up'));
+              final row = Row(
+                children: [
+                  FIcon(Symbols.download, color: t.fg, weight: FontWeight.w600),
+                  const SizedBox(width: S.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Time for a backup', style: tt.titleSmall),
+                        Text(
+                          '${lastBackupText(state.lastBackupAt, DateTime.now())}. Your log lives only on this device.',
+                          style: tt.bodySmall,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: S.sm),
-              FilledButton(onPressed: () => saveBackup(context), child: const Text('Back up')),
-              IconButton(
-                tooltip: 'Not now',
-                onPressed: state.snoozeBackup,
-                icon: FIcon(Symbols.close, size: 20, color: t.muted, weight: FontWeight.w500),
-              ),
-            ],
+                  ),
+                  const SizedBox(width: S.sm),
+                  if (!narrow) button,
+                  IconButton(
+                    tooltip: 'Not now',
+                    onPressed: state.snoozeBackup,
+                    icon: FIcon(Symbols.close, size: 20, color: t.muted, weight: FontWeight.w500),
+                  ),
+                ],
+              );
+              if (!narrow) return row;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  row,
+                  const SizedBox(height: S.sm),
+                  Padding(
+                    padding: const EdgeInsets.only(right: S.sm),
+                    child: button,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

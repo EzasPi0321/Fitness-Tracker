@@ -13,6 +13,7 @@ import '../../design/motion.dart';
 import '../../design/oklch.dart';
 import '../../design/smooth_scroll.dart';
 import '../../design/tokens.dart';
+import '../../models/food.dart';
 import '../../models/gym.dart';
 import '../../models/nutrients.dart';
 import '../../models/profile.dart';
@@ -85,7 +86,6 @@ class _ProgressScreenState extends State<ProgressScreen> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final tt = Theme.of(context).textTheme;
     final width = MediaQuery.sizeOf(context).width;
     final gutter = width >= 840 ? S.xxl : S.lg;
     final today = startOfDay(DateTime.now());
@@ -133,6 +133,15 @@ class _ProgressScreenState extends State<ProgressScreen> {
       range: _range,
     );
 
+    // Onboarding adds the first weight itself, so one weigh-in is still a blank page.
+    final nothingYet =
+        state.entries.isEmpty &&
+        allWeights.length <= 1 &&
+        nights.isEmpty &&
+        state.gym.isEmpty &&
+        state.bodyFat.isEmpty &&
+        _healthBodyFat.isEmpty;
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -152,7 +161,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                       runSpacing: S.md,
                       spacing: S.md,
                       children: [
-                        Text('Progress', style: tt.headlineMedium),
+                        const ScreenTitle('Progress'),
                         Wrap(
                           spacing: S.sm,
                           runSpacing: S.sm,
@@ -176,35 +185,39 @@ class _ProgressScreenState extends State<ProgressScreen> {
                       ],
                     ),
                     const SizedBox(height: S.xl),
-                    Rise(child: calorie),
-                    const SizedBox(height: S.lg),
-                    if (width >= 900)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Rise(delay: const Duration(milliseconds: 60), child: macros),
-                          ),
-                          const SizedBox(width: S.lg),
-                          Expanded(
-                            child: Rise(delay: const Duration(milliseconds: 90), child: weight),
-                          ),
-                        ],
-                      )
+                    if (nothingYet)
+                      const _NothingYet()
                     else ...[
-                      Rise(delay: const Duration(milliseconds: 60), child: macros),
+                      Rise(child: calorie),
                       const SizedBox(height: S.lg),
-                      Rise(delay: const Duration(milliseconds: 90), child: weight),
+                      if (width >= 900)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Rise(delay: const Duration(milliseconds: 60), child: macros),
+                            ),
+                            const SizedBox(width: S.lg),
+                            Expanded(
+                              child: Rise(delay: const Duration(milliseconds: 90), child: weight),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        Rise(delay: const Duration(milliseconds: 60), child: macros),
+                        const SizedBox(height: S.lg),
+                        Rise(delay: const Duration(milliseconds: 90), child: weight),
+                      ],
+                      const SizedBox(height: S.lg),
+                      Rise(delay: const Duration(milliseconds: 105), child: bodyFat),
+                      const SizedBox(height: S.lg),
+                      Rise(delay: const Duration(milliseconds: 120), child: sleepCard),
+                      const SizedBox(height: S.lg),
+                      Rise(
+                        delay: const Duration(milliseconds: 150),
+                        child: _GymYearCard(sessions: state.gym),
+                      ),
                     ],
-                    const SizedBox(height: S.lg),
-                    Rise(delay: const Duration(milliseconds: 105), child: bodyFat),
-                    const SizedBox(height: S.lg),
-                    Rise(delay: const Duration(milliseconds: 120), child: sleepCard),
-                    const SizedBox(height: S.lg),
-                    Rise(
-                      delay: const Duration(milliseconds: 150),
-                      child: _GymYearCard(sessions: state.gym),
-                    ),
                   ],
                 ),
               ),
@@ -216,26 +229,203 @@ class _ProgressScreenState extends State<ProgressScreen> {
   }
 }
 
+/// A new user's Progress: one message and one thing to do, instead of six empty charts.
+class _NothingYet extends StatelessWidget {
+  const _NothingYet();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FT.of(context);
+    final tt = Theme.of(context).textTheme;
+    return FCard(
+      padding: const EdgeInsets.all(S.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FIcon(Symbols.monitoring, size: 32, color: t.muted),
+          const SizedBox(height: S.md),
+          ScreenTitle('Your trends start with a day of logs', style: tt.titleLarge),
+          const SizedBox(height: S.xs),
+          Text(
+            'Food, weight, sleep and workouts each get a chart here once there’s something to draw.',
+            style: tt.bodyMedium!.copyWith(color: t.muted),
+          ),
+          const SizedBox(height: S.lg),
+          _logFoodButton(context),
+        ],
+      ),
+    );
+  }
+}
+
 class _CardTitle extends StatelessWidget {
-  const _CardTitle(this.title, this.sub);
+  const _CardTitle(this.title, this.sub, {this.trailing});
   final String title;
   final String sub;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
-    return Column(
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: tt.titleLarge),
-        const SizedBox(height: 2),
-        Text(
-          sub,
-          style: tt.bodyMedium!.copyWith(color: FT.of(context).muted, fontFeatures: tabular),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ScreenTitle(title, style: tt.titleLarge),
+              const SizedBox(height: 2),
+              Text(
+                sub,
+                style: tt.bodyMedium!.copyWith(color: FT.of(context).muted, fontFeatures: tabular),
+              ),
+            ],
+          ),
         ),
+        ?trailing,
       ],
     );
   }
+}
+
+/// One line of a chart's list view: the date, and what was recorded.
+typedef _ChartRow = ({String date, String value});
+
+/// A chart with its title, legend and stats. A drawing says nothing to a screen reader and
+/// hides exact numbers behind a long press, so every chart has a spoken [summary] and a button
+/// that swaps it for a plain list.
+class _ChartCard extends StatefulWidget {
+  const _ChartCard({
+    required this.title,
+    required this.sub,
+    required this.summary,
+    required this.legend,
+    required this.chart,
+    required this.rows,
+    this.empty,
+    this.footer,
+  });
+  final String title;
+  final String sub;
+  final String summary;
+  final List<Widget> legend;
+  final Widget chart;
+
+  /// Newest first.
+  final List<_ChartRow> rows;
+
+  /// Shown instead of the chart when there's nothing to draw.
+  final Widget? empty;
+  final Widget? footer;
+
+  @override
+  State<_ChartCard> createState() => _ChartCardState();
+}
+
+class _ChartCardState extends State<_ChartCard> {
+  bool _list = false;
+  bool _all = false;
+  static const _short = 14;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FT.of(context);
+    final tt = Theme.of(context).textTheme;
+    final w = widget;
+    final rows = _all ? w.rows : w.rows.take(_short).toList();
+    final Widget body;
+    if (w.empty != null) {
+      body = w.empty!;
+    } else if (_list) {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final r in rows)
+            MergeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(r.date, style: tt.bodyMedium)),
+                    Text(r.value, style: tt.titleSmall!.copyWith(fontFeatures: tabular)),
+                  ],
+                ),
+              ),
+            ),
+          if (w.rows.length > rows.length)
+            TextButton(onPressed: () => setState(() => _all = true), child: Text('Show all ${w.rows.length}')),
+        ],
+      );
+    } else {
+      body = Semantics(
+        container: true,
+        image: true,
+        label: '${w.title} chart',
+        value: w.summary,
+        child: ExcludeSemantics(child: w.chart),
+      );
+    }
+    return FCard(
+      padding: const EdgeInsets.all(S.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardTitle(
+            w.title,
+            w.sub,
+            trailing: w.empty != null
+                ? null
+                : Transform.translate(
+                    offset: const Offset(12, -8),
+                    child: IconButton(
+                      tooltip: _list
+                          ? 'Show ${w.title.toLowerCase()} as a chart'
+                          : 'Show ${w.title.toLowerCase()} as a list',
+                      onPressed: () => setState(() => _list = !_list),
+                      icon: FIcon(_list ? Symbols.bar_chart : Symbols.list, color: t.muted, weight: FontWeight.w500),
+                    ),
+                  ),
+          ),
+          if (w.empty == null && !_list && w.legend.isNotEmpty) ...[
+            const SizedBox(height: S.md),
+            Wrap(spacing: S.lg, runSpacing: S.xs, children: w.legend),
+          ],
+          const SizedBox(height: S.lg),
+          body,
+          ?w.footer,
+        ],
+      ),
+    );
+  }
+}
+
+/// Stats side by side, or two to a row where they'd be squeezed.
+class _TileRow extends StatelessWidget {
+  const _TileRow(this.tiles);
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final perRow = c.maxWidth / tiles.length < 100 ? 2 : tiles.length;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < tiles.length; i += perRow) ...[
+            if (i > 0) const SizedBox(height: S.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var k = i; k < i + perRow; k++)
+                  Expanded(child: k < tiles.length ? tiles[k] : const SizedBox.shrink()),
+              ],
+            ),
+          ],
+        ],
+      );
+    },
+  );
 }
 
 /// Compact axis label: 2,500 → "2.5k".
@@ -260,10 +450,18 @@ bool isAxisTick(int i, int days) {
 /// Width of the value labels on the left of every chart.
 const _axisW = 36.0;
 
-/// A logged day is on target when it's at or under the goal, or no more than 10% over it.
-/// Days under half the goal don't count: most likely not everything was logged.
+/// A logged day is on target within 10% of the goal, either way. Well under isn't a win: it's
+/// either too little food or a day not fully logged, so it's counted on its own.
 bool onCalorieTarget(double calories, double target) =>
-    target <= 0 || (calories >= target * 0.5 && calories <= target * 1.1);
+    target <= 0 || (calories >= target * 0.9 && calories <= target * 1.1);
+
+/// The date under a day's column. Where columns are narrow, a week's days shrink to one letter
+/// so they never run into each other ("MonToday").
+String axisDayLabel(DateTime d, {required bool week, required bool isToday, required double slot}) {
+  if (!week) return DateFormat('d MMM').format(d);
+  if (slot < 38) return DateFormat('EEEEE').format(d);
+  return isToday ? 'Today' : DateFormat('EEE').format(d);
+}
 
 FlLine _gridLine(FT t) => FlLine(color: t.border.withValues(alpha: 0.5), strokeWidth: 0.6);
 
@@ -275,6 +473,9 @@ class _CalorieCard extends StatelessWidget {
   final TrendRange range;
 
   static const _chartH = 220.0;
+
+  /// How strong today's unfinished bar is next to a full day's.
+  static const _soFar = 0.5;
   static const _bottomH = 26.0;
 
   double _step(double max) {
@@ -288,9 +489,14 @@ class _CalorieCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
-    final avg = logged.isEmpty ? 0.0 : logged.fold<double>(0, (a, d) => a + d.n.calories) / logged.length;
-    final onTarget = logged.where((d) => onCalorieTarget(d.n.calories, target)).length;
-    final over = logged.where((d) => d.n.calories > target * 1.1).length;
+    final today = startOfDay(DateTime.now());
+    // Today isn't over, so it would drag every average down until dinner: only full days count.
+    final full = logged.where((d) => d.date != today).toList();
+    final avg = full.isEmpty ? 0.0 : full.fold<double>(0, (a, d) => a + d.n.calories) / full.length;
+    final onTarget = full.where((d) => onCalorieTarget(d.n.calories, target)).length;
+    final over = full.where((d) => target > 0 && d.n.calories > target * 1.1).length;
+    final under = full.length - onTarget - over;
+    final showOver = logged.any((d) => target > 0 && d.n.calories > target * 1.1);
     final maxCal = days.fold<double>(0, (a, d) => math.max(a, d.n.calories));
     // The chart is drawn in the user's energy unit so its axis lands on round numbers.
     final k = Energy.toDisplay(1);
@@ -300,208 +506,231 @@ class _CalorieCard extends StatelessWidget {
     // Bars are neutral; colour is saved for meaning: the goal line, and days over it.
     final barColor = t.fg.withValues(alpha: t.dark ? 0.86 : 0.78);
     final goalColor = t.calories;
-    final today = startOfDay(DateTime.now());
+    final sub = logged.isEmpty
+        ? 'No meals logged in this period'
+        : full.isEmpty
+        ? '${Energy.format(logged.last.n.calories)} so far today'
+        : 'Average ${Energy.format(avg)} a day over ${_count(full.length, 'full day')}';
 
-    return FCard(
-      padding: const EdgeInsets.all(S.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _CardTitle(
-            Energy.isKJ ? 'Energy intake' : 'Calorie intake',
-            logged.isEmpty ? 'No meals logged in this period' : 'Average ${Energy.format(avg)} a day',
+    return _ChartCard(
+      title: Energy.isKJ ? 'Energy intake' : 'Calorie intake',
+      sub: sub,
+      summary: '$sub. Goal ${Energy.format(target)}. ${_count(onTarget, 'day')} on target, $under under, $over over.',
+      rows: [
+        for (final d in logged.reversed)
+          (
+            date: d.date == today ? 'Today so far' : DateFormat('EEE d MMM').format(d.date),
+            value: Energy.format(d.n.calories),
           ),
-          const SizedBox(height: S.md),
-          Wrap(
-            spacing: S.lg,
-            runSpacing: S.xs,
-            children: [
-              _LegendItem(
-                swatch: _LineSwatch(color: goalColor),
-                label: 'Goal ${Energy.format(target)}',
-              ),
-              _LegendItem(
-                swatch: _BarSwatch(color: barColor),
-                label: 'Eaten',
-              ),
-              if (over > 0)
-                _LegendItem(
-                  swatch: _BarSwatch(color: t.over),
-                  label: 'Over goal',
-                ),
-            ],
+      ],
+      empty: logged.isEmpty ? _logFoodButton(context) : null,
+      legend: [
+        _LegendItem(
+          swatch: _LineSwatch(color: goalColor),
+          label: 'Goal ${Energy.format(target)}',
+        ),
+        _LegendItem(
+          swatch: _BarSwatch(color: barColor),
+          label: 'Eaten',
+        ),
+        if (logged.any((d) => d.date == today))
+          _LegendItem(
+            swatch: _BarSwatch(color: barColor.withValues(alpha: _soFar)),
+            label: 'Today so far',
           ),
-          const SizedBox(height: S.lg),
-          SizedBox(
-            height: _chartH,
-            child: LayoutBuilder(
-              builder: (context, c) {
-                // Bars take about a third of their slot: slim, but sized to the screen.
-                final slot = (c.maxWidth - _axisW) / days.length;
-                final barW = (slot * 0.36).clamp(2.0, 24.0);
-                final radius = math.min(barW / 2, 4.0);
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned.fill(
-                      child: RepaintBoundary(
-                        child: BarChart(
-                          duration: Motion.of(context, Motion.slow),
-                          curve: Motion.standard,
-                          BarChartData(
-                            maxY: maxY,
-                            minY: 0,
-                            alignment: BarChartAlignment.spaceAround,
-                            gridData: FlGridData(
-                              drawVerticalLine: false,
-                              horizontalInterval: step,
-                              getDrawingHorizontalLine: (_) => _gridLine(t),
+        if (showOver)
+          _LegendItem(
+            swatch: _BarSwatch(color: t.over),
+            label: 'Over goal',
+          ),
+      ],
+      chart: SizedBox(
+        height: _chartH,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            // Bars take about a third of their slot: slim, but sized to the screen.
+            final slot = (c.maxWidth - _axisW) / days.length;
+            final barW = (slot * 0.36).clamp(2.0, 24.0);
+            final radius = math.min(barW / 2, 4.0);
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: BarChart(
+                      duration: Motion.of(context, Motion.slow),
+                      curve: Motion.standard,
+                      BarChartData(
+                        maxY: maxY,
+                        minY: 0,
+                        alignment: BarChartAlignment.spaceAround,
+                        gridData: FlGridData(
+                          drawVerticalLine: false,
+                          horizontalInterval: step,
+                          getDrawingHorizontalLine: (_) => _gridLine(t),
+                        ),
+                        borderData: FlBorderData(
+                          show: true,
+                          border: Border(bottom: BorderSide(color: t.border)),
+                        ),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(),
+                          rightTitles: const AxisTitles(),
+                          leftTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: _axisW,
+                              interval: step,
+                              getTitlesWidget: (v, meta) => SideTitleWidget(
+                                meta: meta,
+                                child: Text(
+                                  _compact(v),
+                                  style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                                ),
+                              ),
                             ),
-                            borderData: FlBorderData(
-                              show: true,
-                              border: Border(bottom: BorderSide(color: t.border)),
-                            ),
-                            titlesData: FlTitlesData(
-                              topTitles: const AxisTitles(),
-                              rightTitles: const AxisTitles(),
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  reservedSize: _axisW,
-                                  interval: step,
-                                  getTitlesWidget: (v, meta) => SideTitleWidget(
-                                    meta: meta,
-                                    child: Text(
-                                      _compact(v),
-                                      style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                          ),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: _bottomH,
+                              getTitlesWidget: (v, meta) {
+                                final i = v.toInt();
+                                if (!isAxisTick(i, days.length)) return const SizedBox.shrink();
+                                final d = days[i].date;
+                                final isToday = d == today;
+                                final label = axisDayLabel(
+                                  d,
+                                  week: range == TrendRange.week,
+                                  isToday: isToday,
+                                  slot: slot,
+                                );
+                                return SideTitleWidget(
+                                  meta: meta,
+                                  fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
+                                  child: Text(
+                                    label,
+                                    style: tt.labelSmall!.copyWith(
+                                      color: isToday ? t.fg : t.muted,
+                                      fontWeight: isToday ? FontWeight.w600 : null,
                                     ),
                                   ),
-                                ),
-                              ),
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  reservedSize: _bottomH,
-                                  getTitlesWidget: (v, meta) {
-                                    final i = v.toInt();
-                                    if (!isAxisTick(i, days.length)) return const SizedBox.shrink();
-                                    final d = days[i].date;
-                                    final isToday = d == today;
-                                    final label = range == TrendRange.week
-                                        ? (isToday ? 'Today' : DateFormat('EEE').format(d))
-                                        : DateFormat('d MMM').format(d);
-                                    return SideTitleWidget(
-                                      meta: meta,
-                                      fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
-                                      child: Text(
-                                        label,
-                                        style: tt.labelSmall!.copyWith(
-                                          color: isToday ? t.fg : t.muted,
-                                          fontWeight: isToday ? FontWeight.w600 : null,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
+                                );
+                              },
                             ),
-                            extraLinesData: ExtraLinesData(
-                              extraLinesOnTop: true,
-                              horizontalLines: [HorizontalLine(y: target * k, color: goalColor, strokeWidth: 1.5)],
-                            ),
-                            barTouchData: BarTouchData(
-                              touchTooltipData: BarTouchTooltipData(
-                                getTooltipColor: (_) => t.raised,
-                                tooltipBorder: BorderSide(color: t.border),
-                                tooltipBorderRadius: BorderRadius.circular(12),
-                                tooltipPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                fitInsideHorizontally: true,
-                                fitInsideVertically: true,
-                                getTooltipItem: (group, _, rod, _) {
-                                  final d = days[group.x];
-                                  final pct = target > 0 ? (d.n.calories / target * 100).round() : 0;
-                                  return BarTooltipItem(
-                                    '${DateFormat('EEE d MMM').format(d.date)}\n',
-                                    tt.labelSmall!.copyWith(color: t.muted),
-                                    textAlign: TextAlign.left,
-                                    children: [
-                                      TextSpan(
-                                        text: '${Energy.format(d.n.calories)}  ',
-                                        style: tt.titleSmall!.copyWith(fontFeatures: tabular),
-                                      ),
-                                      TextSpan(
-                                        text: '$pct%\n',
-                                        style: tt.labelSmall!.copyWith(
-                                          color: d.n.calories > target * 1.1 ? t.over : t.muted,
-                                          fontFeatures: tabular,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: 'P ${whole(d.n.protein)}  C ${whole(d.n.carbs)}  F ${whole(d.n.fat)}',
-                                        style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ),
-                            barGroups: [
-                              for (final (i, d) in days.indexed)
-                                BarChartGroupData(
-                                  x: i,
-                                  barRods: [
-                                    BarChartRodData(
-                                      toY: d.n.calories * k,
-                                      width: barW,
-                                      borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
-                                      color: d.n.calories > target * 1.1 ? t.over : barColor,
-                                      backDrawRodData: BackgroundBarChartRodData(
-                                        show: range != TrendRange.quarter,
-                                        toY: maxY,
-                                        color: t.fg.withValues(alpha: 0.025),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                            ],
                           ),
                         ),
+                        extraLinesData: ExtraLinesData(
+                          extraLinesOnTop: true,
+                          horizontalLines: [HorizontalLine(y: target * k, color: goalColor, strokeWidth: 1.5)],
+                        ),
+                        barTouchData: BarTouchData(
+                          touchTooltipData: BarTouchTooltipData(
+                            getTooltipColor: (_) => t.raised,
+                            tooltipBorder: BorderSide(color: t.border),
+                            tooltipBorderRadius: BorderRadius.circular(12),
+                            tooltipPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            fitInsideHorizontally: true,
+                            fitInsideVertically: true,
+                            getTooltipItem: (group, _, rod, _) {
+                              final d = days[group.x];
+                              final pct = target > 0 ? (d.n.calories / target * 100).round() : 0;
+                              return BarTooltipItem(
+                                '${DateFormat('EEE d MMM').format(d.date)}\n',
+                                tt.labelSmall!.copyWith(color: t.muted),
+                                textAlign: TextAlign.left,
+                                children: [
+                                  TextSpan(
+                                    text: '${Energy.format(d.n.calories)}  ',
+                                    style: tt.titleSmall!.copyWith(fontFeatures: tabular),
+                                  ),
+                                  TextSpan(
+                                    text: '$pct%\n',
+                                    style: tt.labelSmall!.copyWith(
+                                      color: d.n.calories > target * 1.1 ? t.overText : t.muted,
+                                      fontFeatures: tabular,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: macroLine(d.n),
+                                    style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                        barGroups: [
+                          for (final (i, d) in days.indexed)
+                            BarChartGroupData(
+                              x: i,
+                              barRods: [
+                                BarChartRodData(
+                                  toY: d.n.calories * k,
+                                  width: barW,
+                                  borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+                                  color: target > 0 && d.n.calories > target * 1.1
+                                      ? t.over
+                                      : d.date == today
+                                      ? barColor.withValues(alpha: _soFar)
+                                      : barColor,
+                                  backDrawRodData: BackgroundBarChartRodData(
+                                    show: range != TrendRange.quarter,
+                                    toY: maxY,
+                                    color: t.fg.withValues(alpha: 0.025),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
                     ),
-                  ],
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: S.xl),
-          Divider(height: 1, color: t.border),
-          const SizedBox(height: S.lg),
-          Row(
-            children: [
-              Expanded(child: _Tile('Days logged', '${logged.length}', suffix: '/${range.days}')),
-              Expanded(
-                child: _Tile(
-                  'On target',
-                  '$onTarget',
-                  suffix: onTarget == 1 ? ' day' : ' days',
-                  valueColor: onTarget > 0 ? t.good : null,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _Tile(
-                  'Over goal',
-                  '$over',
-                  suffix: over == 1 ? ' day' : ' days',
-                  valueColor: over > 0 ? t.over : null,
-                ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            );
+          },
+        ),
       ),
+      footer: full.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: S.xl),
+                Divider(height: 1, color: t.border),
+                const SizedBox(height: S.lg),
+                _TileRow([
+                  _Tile('Days logged', '${logged.length}', suffix: '/${range.days}'),
+                  _Tile(
+                    'On target',
+                    '$onTarget',
+                    suffix: _unit(onTarget, 'day'),
+                    valueColor: onTarget > 0 ? t.goodText : null,
+                  ),
+                  _Tile('Under', '$under', suffix: _unit(under, 'day')),
+                  _Tile('Over', '$over', suffix: _unit(over, 'day'), valueColor: over > 0 ? t.overText : null),
+                ]),
+                const SizedBox(height: S.sm),
+                Text('On target is within 10% of your goal. Today counts once it’s over.', style: tt.bodySmall),
+              ],
+            ),
     );
   }
 }
+
+/// Where an empty chart leads: straight to logging something.
+Widget _logFoodButton(BuildContext context) => Align(
+  alignment: Alignment.centerLeft,
+  child: OutlinedButton.icon(
+    onPressed: () {
+      final now = DateTime.now();
+      AppScope.read(context).requestFoodSearch(startOfDay(now), now);
+    },
+    icon: const FIcon(Symbols.add, size: 20, weight: FontWeight.w600),
+    label: const Text('Log food'),
+  ),
+);
 
 class _LegendItem extends StatelessWidget {
   const _LegendItem({required this.swatch, required this.label});
@@ -588,14 +817,23 @@ class _MacroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = FT.of(context);
-    final avg = logged.isEmpty ? Nutrients.zero : Nutrients.sum(logged.map((d) => d.n)) * (1 / logged.length);
+    final today = startOfDay(DateTime.now());
+    final full = logged.where((d) => d.date != today).toList();
+    // On the very first day there's only today to show.
+    final used = full.isEmpty ? logged : full;
+    final avg = used.isEmpty ? Nutrients.zero : Nutrients.sum(used.map((d) => d.n)) * (1 / used.length);
 
     return FCard(
       padding: const EdgeInsets.all(S.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _CardTitle('Average macros', 'Per logged day, against your target'),
+          _CardTitle(
+            'Average macros',
+            full.isEmpty
+                ? 'Today so far, against your target'
+                : 'Average of ${_count(full.length, 'full day')}, against your target',
+          ),
           const SizedBox(height: S.xl),
           for (final (i, m) in Macro.values.indexed) ...[
             if (i > 0) const SizedBox(height: S.lg + 2),
@@ -661,7 +899,7 @@ class _MacroRow extends StatelessWidget {
                 child: Text(
                   '$pct%',
                   textAlign: TextAlign.right,
-                  style: tt.labelSmall!.copyWith(color: over ? t.over : t.muted, fontFeatures: tabular),
+                  style: tt.labelSmall!.copyWith(color: over ? t.fg : t.muted, fontFeatures: tabular),
                 ),
               ),
             ],
@@ -686,7 +924,7 @@ class _MacroRow extends StatelessWidget {
                       builder: (context, f, _) => Container(
                         width: w * f,
                         height: 6,
-                        decoration: BoxDecoration(color: over ? t.over : color, borderRadius: BorderRadius.circular(3)),
+                        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
                       ),
                     ),
                     // Target: a thin full-height tick with a gap cut around it, so it reads on any fill.
@@ -755,19 +993,8 @@ class _WeightCard extends StatelessWidget {
     final days = (today.difference(start).inHours / 24).round() + 1;
     double x(DateTime d) => d.difference(start).inMinutes / 1440;
 
-    Widget body;
-    if (points.isEmpty) {
-      body = Padding(
-        padding: const EdgeInsets.symmetric(vertical: S.xl),
-        child: Center(
-          child: OutlinedButton.icon(
-            onPressed: () => showLogWeightSheet(context),
-            icon: const FIcon(Symbols.add, size: 20, weight: FontWeight.w600),
-            label: const Text('Log your weight'),
-          ),
-        ),
-      );
-    } else {
+    Widget body = const SizedBox.shrink();
+    if (points.isNotEmpty) {
       final vals = [...points, ...trend].map((p) => _d(p.kilograms)).toList();
       final lo = (vals.reduce(math.min) - 1).floorToDouble();
       final hi = (vals.reduce(math.max) + 1).ceilToDouble();
@@ -778,8 +1005,8 @@ class _WeightCard extends StatelessWidget {
       final wo = t.bodyO;
       body = SizedBox(
         height: 200,
-        child: RepaintBoundary(
-          child: LineChart(
+        child: LayoutBuilder(
+          builder: (context, c) => LineChart(
             duration: Motion.of(context, Motion.slow),
             curve: Motion.standard,
             LineChartData(
@@ -808,9 +1035,12 @@ class _WeightCard extends StatelessWidget {
                       final i = v.round();
                       if (v != i || !isAxisTick(i, days)) return const SizedBox.shrink();
                       final d = addDays(start, i);
-                      final label = days <= 7
-                          ? (d == today ? 'Today' : DateFormat('EEE').format(d))
-                          : DateFormat('d MMM').format(d);
+                      final label = axisDayLabel(
+                        d,
+                        week: days <= 7,
+                        isToday: d == today,
+                        slot: (c.maxWidth - _axisW) / days,
+                      );
                       return SideTitleWidget(
                         meta: meta,
                         fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
@@ -870,7 +1100,7 @@ class _WeightCard extends StatelessWidget {
                     color: Colors.transparent,
                     dotData: FlDotData(
                       getDotPainter: (spot, _, _, i) =>
-                          FlDotCirclePainter(radius: 2.5, color: wo.withAlpha(0.45).toColor(), strokeWidth: 0),
+                          FlDotCirclePainter(radius: 2.5, color: _weighInColor(t), strokeWidth: 0),
                     ),
                   ),
                 LineChartBarData(
@@ -903,54 +1133,175 @@ class _WeightCard extends StatelessWidget {
       );
     }
 
-    return FCard(
-      padding: const EdgeInsets.all(S.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _CardTitle('Body weight', sub),
-          if (trend.length >= 2) ...[
-            const SizedBox(height: S.md),
-            Wrap(
-              spacing: S.lg,
-              runSpacing: S.xs,
+    final entries = AppScope.of(context).weightsByDate.reversed.toList();
+    return _ChartCard(
+      title: 'Body weight',
+      sub: sub,
+      summary: '$sub. ${_count(points.length, 'weigh-in')} in this period.',
+      rows: [
+        for (final p in points.reversed)
+          (date: DateFormat('EEE d MMM').format(p.date), value: '${oneDecimal(_d(p.kilograms))} $unit'),
+      ],
+      empty: points.isNotEmpty
+          ? null
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () => showLogWeightSheet(context),
+                icon: const FIcon(Symbols.add, size: 20, weight: FontWeight.w600),
+                label: const Text('Log your weight'),
+              ),
+            ),
+      legend: trend.length < 2
+          ? const []
+          : [
+              _LegendItem(
+                swatch: _LineSwatch(color: t.bodyO.toColor()),
+                label: 'Trend',
+              ),
+              _LegendItem(
+                swatch: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: _weighInColor(t)),
+                ),
+                label: 'Weigh-ins',
+              ),
+            ],
+      chart: RepaintBoundary(child: body),
+      footer: entries.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _LegendItem(
-                  swatch: _LineSwatch(color: t.bodyO.toColor()),
-                  label: 'Trend',
+                const SizedBox(height: S.lg),
+                Divider(height: 1, color: t.border),
+                const SizedBox(height: S.md),
+                SectionLabel(
+                  'Recent weigh-ins',
+                  trailing: entries.length <= _shown
+                      ? null
+                      : TextButton(
+                          onPressed: () => showWeighInsSheet(context),
+                          child: Text('See all ${entries.length}'),
+                        ),
                 ),
-                _LegendItem(
-                  swatch: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: t.bodyO.withAlpha(0.45).toColor()),
-                  ),
-                  label: 'Weigh-ins',
-                ),
+                for (final w in entries.take(_shown)) _WeighInRow(entry: w, metric: metric),
               ],
             ),
-            const SizedBox(height: S.lg),
-          ] else
-            const SizedBox(height: S.xl),
-          body,
-        ],
+    );
+  }
+
+  static const _shown = 3;
+
+  /// Weigh-ins sit behind the trend but still have to be seen: 3:1 or better on a card.
+  static Color _weighInColor(FT t) => t.bodyO.withAlpha(t.dark ? 0.62 : 0.88).toColor();
+}
+
+/// One weigh-in: tap to correct it, or take it out.
+class _WeighInRow extends StatelessWidget {
+  const _WeighInRow({required this.entry, required this.metric});
+  final WeightEntry entry;
+  final bool metric;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FT.of(context);
+    final tt = Theme.of(context).textTheme;
+    final date = DateFormat(
+      entry.date.year != DateTime.now().year
+          ? 'd MMM yyyy'
+          : MediaQuery.sizeOf(context).width < 360
+          ? 'd MMM'
+          : 'EEE d MMM',
+    ).format(entry.date);
+    final value = formatWeight(entry.kilograms, metric: metric);
+    Widget button(String tip, IconData icon, VoidCallback onPressed) => IconButton(
+      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+      padding: EdgeInsets.zero,
+      tooltip: tip,
+      onPressed: onPressed,
+      icon: FIcon(icon, size: 20, color: t.muted, weight: FontWeight.w500),
+    );
+    return Row(
+      children: [
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(date, style: tt.bodyMedium!.copyWith(fontFeatures: tabular)),
+        ),
+        Text(value, style: tt.titleSmall!.copyWith(fontFeatures: tabular)),
+        const SizedBox(width: S.xs),
+        button('Edit $value on $date', Symbols.edit, () => showLogWeightSheet(context, entry: entry)),
+        button('Remove $value on $date', Symbols.close, () => _remove(context)),
+      ],
+    );
+  }
+
+  void _remove(BuildContext context) {
+    final state = AppScope.read(context);
+    final removed = state.removeWeight(entry.id);
+    if (removed == null) return;
+    showToast(context, 'Weigh-in removed', actionLabel: 'Undo', onAction: () => state.restoreWeight(removed));
+  }
+}
+
+/// Every weigh-in, newest first.
+Future<void> showWeighInsSheet(BuildContext context) => showModalBottomSheet(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  constraints: const BoxConstraints(maxWidth: 480),
+  builder: (_) => const _WeighInsSheet(),
+);
+
+class _WeighInsSheet extends StatelessWidget {
+  const _WeighInsSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final all = state.weightsByDate.reversed.toList();
+    final metric = state.profile?.usesMetric ?? true;
+    // Its own Scaffold, so "removed · Undo" shows over the sheet instead of behind it.
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.8,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.md),
+              child: ScreenTitle('Weigh-ins', style: Theme.of(context).textTheme.headlineSmall),
+            ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xxl),
+                itemCount: all.length,
+                itemBuilder: (_, i) => _WeighInRow(entry: all[i], metric: metric),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-Future<void> showLogWeightSheet(BuildContext context) {
+/// Logs a weigh-in, or corrects [entry].
+Future<void> showLogWeightSheet(BuildContext context, {WeightEntry? entry}) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 480),
-    builder: (_) => const _LogWeightSheet(),
+    builder: (_) => _LogWeightSheet(entry: entry),
   );
 }
 
 class _LogWeightSheet extends StatefulWidget {
-  const _LogWeightSheet();
+  const _LogWeightSheet({this.entry});
+  final WeightEntry? entry;
 
   @override
   State<_LogWeightSheet> createState() => _LogWeightSheetState();
@@ -959,22 +1310,58 @@ class _LogWeightSheet extends StatefulWidget {
 class _LogWeightSheetState extends State<_LogWeightSheet> {
   late final bool _metric = AppScope.read(context).profile?.usesMetric ?? true;
   late double? _value = () {
-    final kg = AppScope.read(context).profile?.weightKg ?? 70;
+    final kg = widget.entry?.kilograms ?? AppScope.read(context).profile?.weightKg ?? 70;
     return ((_metric ? kg : kg * poundsPerKilogram) * 10).round() / 10;
   }();
-  DateTime _date = DateTime.now();
+  late DateTime _date = widget.entry?.date ?? DateTime.now();
 
-  Future<void> _save() async {
-    final v = _value;
-    if (v == null || v <= 0) return;
-    final kg = _metric ? v : v / poundsPerKilogram;
+  /// The weight already asked about ("that's a big jump"), so the next Save goes through.
+  bool _confirming = false;
+
+  double? get _kg => _value == null ? null : (_metric ? _value! : _value! / poundsPerKilogram);
+
+  /// Scales and thumbs both slip: only weights a person can have are taken.
+  bool get _valid {
+    final kg = _kg;
+    return kg != null && kg >= AppState.minWeightKg && kg <= AppState.maxWeightKg;
+  }
+
+  void _save() {
+    if (!_valid) return;
+    final kg = _kg!;
+    final state = AppScope.read(context);
+    final expected = state.expectedWeight(_date, excluding: widget.entry?.id);
+    if (!_confirming && expected != null && (kg - expected).abs() > expected * 0.05) {
+      setState(() => _confirming = true);
+      return;
+    }
     Navigator.pop(context);
-    await AppScope.read(context).addWeight(kg, _date);
+    final entry = widget.entry;
+    if (entry != null) {
+      state.updateWeight(entry.id, kilograms: kg, date: _date);
+      showToast(
+        context,
+        'Weigh-in updated',
+        actionLabel: 'Undo',
+        onAction: () => state.updateWeight(entry.id, kilograms: entry.kilograms, date: entry.date),
+      );
+      return;
+    }
+    final id = newId();
+    state.addWeight(kg, _date, id: id);
+    showToast(
+      context,
+      'Logged ${formatWeight(kg, metric: _metric)}',
+      actionLabel: 'Undo',
+      onAction: () => state.removeWeight(id),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
+    final expected = AppScope.read(context).expectedWeight(_date, excluding: widget.entry?.id);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Padding(
@@ -983,16 +1370,20 @@ class _LogWeightSheetState extends State<_LogWeightSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Log weight', style: tt.headlineSmall),
+            ScreenTitle(widget.entry == null ? 'Log weight' : 'Edit weigh-in', style: tt.headlineSmall),
             const SizedBox(height: S.lg),
             FGroup(
               children: [
                 FRow(
                   label: 'Weight',
                   trailing: NumberInput(
+                    label: 'Weight',
                     value: _value,
                     unit: _metric ? 'kg' : 'lb',
-                    onChanged: (v) => setState(() => _value = v),
+                    onChanged: (v) => setState(() {
+                      _value = v;
+                      _confirming = false;
+                    }),
                   ),
                 ),
                 FRow(
@@ -1008,13 +1399,43 @@ class _LogWeightSheetState extends State<_LogWeightSheet> {
                       firstDate: DateTime(2000),
                       lastDate: DateTime.now(),
                     );
-                    if (d != null) setState(() => _date = DateTime(d.year, d.month, d.day, 8));
+                    if (d != null) {
+                      setState(() {
+                        _date = DateTime(d.year, d.month, d.day, 8);
+                        _confirming = false;
+                      });
+                    }
                   },
                 ),
               ],
             ),
+            if (_value != null && !_valid) ...[
+              const SizedBox(height: S.md),
+              Text(
+                'Enter a weight between ${formatWeight(AppState.minWeightKg, metric: _metric, digits: 0)} '
+                'and ${formatWeight(AppState.maxWeightKg, metric: _metric, digits: 0)}.',
+                style: tt.bodySmall!.copyWith(color: t.overText),
+              ),
+            ],
+            if (_confirming && _valid && expected != null) ...[
+              const SizedBox(height: S.md),
+              Semantics(
+                liveRegion: true,
+                child: StatusPill(
+                  icon: Symbols.info,
+                  color: t.warn,
+                  text:
+                      '${formatWeight(_kg!, metric: _metric)} is '
+                      '${whole((_kg! - expected).abs() / expected * 100)}% ${_kg! > expected ? 'above' : 'below'} '
+                      'your usual ${formatWeight(expected, metric: _metric)}. Is it right?',
+                ),
+              ),
+            ],
             const SizedBox(height: S.xl),
-            FilledButton(onPressed: (_value ?? 0) > 0 ? _save : null, child: const Text('Save')),
+            FilledButton(
+              onPressed: _valid ? _save : null,
+              child: Text(_confirming && _valid ? 'Yes, save ${formatWeight(_kg!, metric: _metric)}' : 'Save'),
+            ),
           ],
         ),
       ),
@@ -1058,178 +1479,182 @@ class _SleepTrendCard extends StatelessWidget {
     final goalColor = t.bodyO.toColor();
     final today = startOfDay(DateTime.now());
 
-    return FCard(
-      padding: const EdgeInsets.all(S.xl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _CardTitle(
-            'Sleep',
-            inRange.isEmpty
-                ? 'No nights in this period'
-                : 'Average ${formatSleep(Duration(minutes: (avg * 60).round()))} a night',
-          ),
-          const SizedBox(height: S.md),
-          Wrap(
-            spacing: S.lg,
-            runSpacing: S.xs,
-            children: [
-              _LegendItem(
-                swatch: _LineSwatch(color: goalColor),
-                label: 'Goal ${formatSleep(Duration(minutes: (goalHours * 60).round()))}',
-              ),
-              _LegendItem(
-                swatch: _BarSwatch(color: barColor),
-                label: 'Asleep',
-              ),
-            ],
-          ),
-          const SizedBox(height: S.lg),
-          SizedBox(
-            height: _chartH,
-            child: LayoutBuilder(
-              builder: (context, c) {
-                final slot = (c.maxWidth - _axisW) / days.length;
-                final barW = (slot * 0.36).clamp(2.0, 24.0);
-                final radius = math.min(barW / 2, 4.0);
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned.fill(
-                      child: RepaintBoundary(
-                        child: BarChart(
-                          duration: Motion.of(context, Motion.slow),
-                          curve: Motion.standard,
-                          BarChartData(
-                            maxY: maxH,
-                            minY: 0,
-                            alignment: BarChartAlignment.spaceAround,
-                            gridData: FlGridData(
-                              drawVerticalLine: false,
-                              horizontalInterval: 2,
-                              getDrawingHorizontalLine: (_) => _gridLine(t),
+    final sub = inRange.isEmpty
+        ? 'No nights in this period. Log one from the Sleep card on Today.'
+        : 'Average ${formatSleep(Duration(minutes: (avg * 60).round()))} a night';
+    return _ChartCard(
+      title: 'Sleep',
+      sub: sub,
+      summary: '$sub. $onGoal of ${_count(inRange.length, 'night')} on goal.',
+      empty: inRange.isEmpty ? const SizedBox.shrink() : null,
+      rows: [
+        for (final d in days.reversed)
+          if (nights[d] case final n?)
+            (date: d == today ? 'Today' : DateFormat('EEE d MMM').format(d), value: formatSleep(n.asleep)),
+      ],
+      legend: [
+        _LegendItem(
+          swatch: _LineSwatch(color: goalColor),
+          label: 'Goal ${formatSleep(Duration(minutes: (goalHours * 60).round()))}',
+        ),
+        _LegendItem(
+          swatch: _BarSwatch(color: barColor),
+          label: 'Asleep',
+        ),
+      ],
+      chart: SizedBox(
+        height: _chartH,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final slot = (c.maxWidth - _axisW) / days.length;
+            final barW = (slot * 0.36).clamp(2.0, 24.0);
+            final radius = math.min(barW / 2, 4.0);
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: BarChart(
+                      duration: Motion.of(context, Motion.slow),
+                      curve: Motion.standard,
+                      BarChartData(
+                        maxY: maxH,
+                        minY: 0,
+                        alignment: BarChartAlignment.spaceAround,
+                        gridData: FlGridData(
+                          drawVerticalLine: false,
+                          horizontalInterval: 2,
+                          getDrawingHorizontalLine: (_) => _gridLine(t),
+                        ),
+                        borderData: FlBorderData(
+                          show: true,
+                          border: Border(bottom: BorderSide(color: t.border)),
+                        ),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(),
+                          rightTitles: const AxisTitles(),
+                          leftTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: _axisW,
+                              interval: 2,
+                              getTitlesWidget: (v, meta) => SideTitleWidget(
+                                meta: meta,
+                                child: Text(
+                                  '${v.round()} h',
+                                  style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                                ),
+                              ),
                             ),
-                            borderData: FlBorderData(
-                              show: true,
-                              border: Border(bottom: BorderSide(color: t.border)),
-                            ),
-                            titlesData: FlTitlesData(
-                              topTitles: const AxisTitles(),
-                              rightTitles: const AxisTitles(),
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  reservedSize: _axisW,
-                                  interval: 2,
-                                  getTitlesWidget: (v, meta) => SideTitleWidget(
-                                    meta: meta,
-                                    child: Text(
-                                      '${v.round()} h',
-                                      style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                          ),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: _bottomH,
+                              getTitlesWidget: (v, meta) {
+                                final i = v.toInt();
+                                if (!isAxisTick(i, days.length)) return const SizedBox.shrink();
+                                final d = days[i];
+                                final isToday = d == today;
+                                final label = axisDayLabel(
+                                  d,
+                                  week: range == TrendRange.week,
+                                  isToday: isToday,
+                                  slot: slot,
+                                );
+                                return SideTitleWidget(
+                                  meta: meta,
+                                  fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
+                                  child: Text(
+                                    label,
+                                    style: tt.labelSmall!.copyWith(
+                                      color: isToday ? t.fg : t.muted,
+                                      fontWeight: isToday ? FontWeight.w600 : null,
                                     ),
                                   ),
-                                ),
-                              ),
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  reservedSize: _bottomH,
-                                  getTitlesWidget: (v, meta) {
-                                    final i = v.toInt();
-                                    if (!isAxisTick(i, days.length)) return const SizedBox.shrink();
-                                    final d = days[i];
-                                    final isToday = d == today;
-                                    final label = range == TrendRange.week
-                                        ? (isToday ? 'Today' : DateFormat('EEE').format(d))
-                                        : DateFormat('d MMM').format(d);
-                                    return SideTitleWidget(
-                                      meta: meta,
-                                      fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
-                                      child: Text(
-                                        label,
-                                        style: tt.labelSmall!.copyWith(
-                                          color: isToday ? t.fg : t.muted,
-                                          fontWeight: isToday ? FontWeight.w600 : null,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
+                                );
+                              },
                             ),
-                            extraLinesData: ExtraLinesData(
-                              extraLinesOnTop: true,
-                              horizontalLines: [HorizontalLine(y: goalHours, color: goalColor, strokeWidth: 1.5)],
-                            ),
-                            barTouchData: BarTouchData(
-                              touchTooltipData: BarTouchTooltipData(
-                                getTooltipColor: (_) => t.raised,
-                                tooltipBorder: BorderSide(color: t.border),
-                                tooltipBorderRadius: BorderRadius.circular(12),
-                                tooltipPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                fitInsideHorizontally: true,
-                                fitInsideVertically: true,
-                                getTooltipItem: (group, _, rod, _) {
-                                  final n = nights[days[group.x]];
-                                  if (n == null) return null;
-                                  return BarTooltipItem(
-                                    '${DateFormat('EEE d MMM').format(days[group.x])}\n',
-                                    tt.labelSmall!.copyWith(color: t.muted),
-                                    textAlign: TextAlign.left,
-                                    children: [
-                                      TextSpan(
-                                        text: '${formatSleep(n.asleep)}\n',
-                                        style: tt.titleSmall!.copyWith(fontFeatures: tabular),
-                                      ),
-                                      TextSpan(
-                                        text: '${clockTime(n.start)} – ${clockTime(n.end)}',
-                                        style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ),
-                            barGroups: [
-                              for (final (i, d) in days.indexed)
-                                BarChartGroupData(
-                                  x: i,
-                                  barRods: [
-                                    BarChartRodData(
-                                      toY: nights[d] == null ? 0 : hours(nights[d]!),
-                                      width: barW,
-                                      borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
-                                      color: barColor,
-                                      backDrawRodData: BackgroundBarChartRodData(
-                                        show: range != TrendRange.quarter,
-                                        toY: maxH,
-                                        color: t.fg.withValues(alpha: 0.025),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                            ],
                           ),
                         ),
+                        extraLinesData: ExtraLinesData(
+                          extraLinesOnTop: true,
+                          horizontalLines: [HorizontalLine(y: goalHours, color: goalColor, strokeWidth: 1.5)],
+                        ),
+                        barTouchData: BarTouchData(
+                          touchTooltipData: BarTouchTooltipData(
+                            getTooltipColor: (_) => t.raised,
+                            tooltipBorder: BorderSide(color: t.border),
+                            tooltipBorderRadius: BorderRadius.circular(12),
+                            tooltipPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            fitInsideHorizontally: true,
+                            fitInsideVertically: true,
+                            getTooltipItem: (group, _, rod, _) {
+                              final n = nights[days[group.x]];
+                              if (n == null) return null;
+                              return BarTooltipItem(
+                                '${DateFormat('EEE d MMM').format(days[group.x])}\n',
+                                tt.labelSmall!.copyWith(color: t.muted),
+                                textAlign: TextAlign.left,
+                                children: [
+                                  TextSpan(
+                                    text: '${formatSleep(n.asleep)}\n',
+                                    style: tt.titleSmall!.copyWith(fontFeatures: tabular),
+                                  ),
+                                  TextSpan(
+                                    text: '${clockTime(n.start)} – ${clockTime(n.end)}',
+                                    style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                        barGroups: [
+                          for (final (i, d) in days.indexed)
+                            BarChartGroupData(
+                              x: i,
+                              barRods: [
+                                BarChartRodData(
+                                  toY: nights[d] == null ? 0 : hours(nights[d]!),
+                                  width: barW,
+                                  borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+                                  color: barColor,
+                                  backDrawRodData: BackgroundBarChartRodData(
+                                    show: range != TrendRange.quarter,
+                                    toY: maxH,
+                                    color: t.fg.withValues(alpha: 0.025),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
                     ),
-                  ],
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: S.xl),
-          Divider(height: 1, color: t.border),
-          const SizedBox(height: S.lg),
-          Row(
-            children: [
-              Expanded(child: _Tile('Nights logged', '${inRange.length}', suffix: '/${days.length}')),
-              Expanded(child: _Tile('On goal', '$onGoal', suffix: onGoal == 1 ? ' night' : ' nights')),
-              Expanded(child: _Tile('Usual bedtime', usualBed ?? '–')),
-            ],
-          ),
-        ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
+      footer: inRange.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: S.xl),
+                Divider(height: 1, color: t.border),
+                const SizedBox(height: S.lg),
+                _TileRow([
+                  _Tile('Nights logged', '${inRange.length}', suffix: '/${days.length}'),
+                  _Tile('On goal', '$onGoal', suffix: _unit(onGoal, 'night')),
+                  _Tile('Usual bedtime', usualBed ?? '–'),
+                ]),
+                const SizedBox(height: S.sm),
+                Text('On goal is no more than 15 minutes short of it.', style: tt.bodySmall),
+              ],
+            ),
     );
   }
 }
@@ -1263,7 +1688,7 @@ class _GymYearCardState extends State<_GymYearCard> {
         children: [
           Row(
             children: [
-              Expanded(child: Text('Gym', style: tt.titleLarge)),
+              Expanded(child: ScreenTitle('Workouts', style: tt.titleLarge)),
               IconButton(
                 tooltip: 'Previous year',
                 onPressed: _year > firstYear ? () => setState(() => _year--) : null,
@@ -1289,7 +1714,7 @@ class _GymYearCardState extends State<_GymYearCard> {
               padding: const EdgeInsets.symmetric(vertical: S.lg),
               child: Text(
                 _year == thisYear
-                    ? 'No workouts logged yet this year. Log one from the Gym card on Today.'
+                    ? 'No workouts logged yet this year. Log one from the Workouts card on Today.'
                     : 'No workouts logged in $_year.',
                 style: tt.bodyMedium!.copyWith(color: t.muted),
               ),
@@ -1306,7 +1731,7 @@ class _GymYearCardState extends State<_GymYearCard> {
                   style: tt.displaySmall!.copyWith(fontSize: 48, height: 1.05, fontFeatures: tabular),
                 ),
                 const SizedBox(width: 6),
-                Text(y.total == 1 ? 'session' : 'sessions', style: tt.titleMedium!.copyWith(color: t.muted)),
+                Text(y.total == 1 ? 'workout' : 'workouts', style: tt.titleMedium!.copyWith(color: t.muted)),
               ],
             ),
             const SizedBox(height: S.xs),
@@ -1355,7 +1780,7 @@ String _unit(num n, String word) => n == 1 ? ' $word' : ' ${word}s';
 Widget _perWeekTile(GymYear y) {
   final v = y.perWeek();
   final text = v >= 10 ? v.round().toString() : v.toStringAsFixed(1);
-  return _Tile('Per week', text, suffix: _unit(double.parse(text), 'session'));
+  return _Tile('Per week', text, suffix: _unit(double.parse(text), 'workout'));
 }
 
 /// One square per day, a column per week (Monday on top), like a training diary's year page.
@@ -1370,6 +1795,21 @@ class _YearGrid extends StatelessWidget {
 
   static const _cell = 11.0, _gap = 3.0, _labelH = 16.0;
   static const _step = _cell + _gap;
+
+  /// One workout sits clearly between a rest day and a two-workout day (3:1 from each).
+  static Color _one(FT t) => t.fg.withValues(alpha: 0.52);
+
+  /// The year in words: a total for each month trained in.
+  String _spoken() {
+    final perMonth = <int, int>{};
+    for (final s in sessions) {
+      perMonth[s.at.month] = (perMonth[s.at.month] ?? 0) + 1;
+    }
+    return [
+      for (var m = 1; m <= 12; m++)
+        if (perMonth[m] case final n?) '${DateFormat('MMMM').format(DateTime(year, m))} $n',
+    ].join(', ');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1430,7 +1870,7 @@ class _YearGrid extends StatelessWidget {
                     today: today,
                     byDay: byDay,
                     empty: t.inset,
-                    one: t.fg.withValues(alpha: 0.72),
+                    one: _one(t),
                     many: t.fg,
                   ),
                 ),
@@ -1441,42 +1881,49 @@ class _YearGrid extends StatelessWidget {
       ),
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Fits on a wide screen. On a phone it scrolls sideways, opens on the latest weeks, and
-        // fades only the earlier side that runs off the edge (never the current week).
-        LayoutBuilder(
-          builder: (context, c) {
-            if (width <= c.maxWidth) return grid;
-            return ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (rect) => const LinearGradient(
-                colors: [Color(0x00000000), Color(0xFF000000)],
-                stops: [0, 0.08],
-              ).createShader(rect),
-              child: SingleChildScrollView(scrollDirection: Axis.horizontal, reverse: true, child: grid),
-            );
-          },
-        ),
-        const SizedBox(height: S.sm),
-        Row(
-          children: [
-            Text('Rest', style: tt.labelSmall),
-            const SizedBox(width: 6),
-            for (final c in [t.inset, t.fg.withValues(alpha: 0.72), t.fg]) ...[
-              Container(
-                width: _cell,
-                height: _cell,
-                decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2.5)),
-              ),
-              const SizedBox(width: 3),
+    return Semantics(
+      container: true,
+      image: true,
+      label: 'Workout calendar for $year',
+      value: _spoken(),
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Fits on a wide screen. On a phone it scrolls sideways, opens on the latest weeks, and
+          // fades only the earlier side that runs off the edge (never the current week).
+          LayoutBuilder(
+            builder: (context, c) {
+              if (width <= c.maxWidth) return grid;
+              return ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (rect) => const LinearGradient(
+                  colors: [Color(0x00000000), Color(0xFF000000)],
+                  stops: [0, 0.08],
+                ).createShader(rect),
+                child: SingleChildScrollView(scrollDirection: Axis.horizontal, reverse: true, child: grid),
+              );
+            },
+          ),
+          const SizedBox(height: S.sm),
+          Row(
+            children: [
+              for (final (c, label) in [(t.inset, 'Rest'), (_one(t), 'One workout'), (t.fg, 'Two or more')]) ...[
+                Container(
+                  width: _cell,
+                  height: _cell,
+                  decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2.5)),
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(label, style: tt.labelSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: S.md),
+              ],
             ],
-            const SizedBox(width: 3),
-            Text('Two sessions', style: tt.labelSmall),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -105,9 +105,11 @@ const mlPerFluidOunce = 29.5735;
 
 /// Water in the user's units: litres/ml for metric, US fl oz for imperial.
 abstract final class Volume {
+  /// "750 ml", "1.25 L", "2 L": as many decimals as the amount needs, so 250 ml added always shows.
   static String format(double ml, {required bool metric}) {
     if (!metric) return '${whole(ml / mlPerFluidOunce)} fl oz';
-    return ml >= 1000 ? '${(ml / 1000).toStringAsFixed(ml % 1000 == 0 ? 0 : 1)} L' : '${whole(ml)} ml';
+    if (ml.round() < 1000) return '${whole(ml)} ml';
+    return '${(ml / 1000).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')} L';
   }
 
   static double toDisplay(double ml, {required bool metric}) => metric ? ml : ml / mlPerFluidOunce;

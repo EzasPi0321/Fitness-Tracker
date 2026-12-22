@@ -50,7 +50,7 @@ void main() {
       s.logGym(TrainingType.cardio, DateTime.now());
       s.logGym(TrainingType.push, DateTime.now());
     });
-    expect(find.text('2 sessions today'), findsOneWidget);
+    expect(find.text('2 workouts today'), findsOneWidget);
     expect(find.text('1 day this week'), findsOneWidget);
   });
 }

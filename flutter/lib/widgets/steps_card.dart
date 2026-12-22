@@ -73,14 +73,25 @@ class StepsCard extends StatelessWidget {
                               format: whole,
                               style: tt.titleLarge!.copyWith(fontFeatures: tabular),
                             ),
-                            Text('  of ${whole(goal.toDouble())}', style: tt.bodySmall),
+                            Flexible(
+                              child: Text(
+                                '  of ${whole(goal.toDouble())}',
+                                style: tt.bodySmall,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ],
                         ),
                       )
                     else
                       Text(
                         manual
-                            ? 'Bring them in from Apple Health with a shortcut, or type them in'
+                            ? PlatformCaps.stepsShortcut
+                                  ? 'Bring them in from Apple Health with a shortcut, or type them in'
+                                  : sameDay(day, DateTime.now())
+                                  ? 'Type in today’s steps'
+                                  : 'Type in this day’s steps'
                             : canConnect
                             ? 'Connect ${state.health.storeName} to count your steps'
                             : 'Steps come from Apple Health or Samsung Health on your phone',
@@ -133,21 +144,25 @@ class StepsCard extends StatelessWidget {
                           alignment: Alignment.centerLeft,
                           child: TextButton(
                             style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(44, 44)),
-                            onPressed: () => showStepsShortcutGuide(context),
-                            child: const Text('Set up the shortcut'),
+                            onPressed: () => PlatformCaps.stepsShortcut
+                                ? showStepsShortcutGuide(context)
+                                : showStepsSheet(context, day: day),
+                            child: Text(PlatformCaps.stepsShortcut ? 'Set up the shortcut' : 'Add steps'),
                           ),
                         ),
                 ),
-                Transform.translate(
-                  offset: const Offset(12, 0),
-                  child: IconButton(
-                    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                    padding: EdgeInsets.zero,
-                    tooltip: 'Type steps',
-                    onPressed: () => showStepsSheet(context, day: day, current: count),
-                    icon: FIcon(Symbols.edit, size: 20, color: t.muted, weight: FontWeight.w500),
+                // "Add steps" already types them in: no second button for the same thing.
+                if (count != null || PlatformCaps.stepsShortcut)
+                  Transform.translate(
+                    offset: const Offset(12, 0),
+                    child: IconButton(
+                      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Type steps',
+                      onPressed: () => showStepsSheet(context, day: day, current: count),
+                      icon: FIcon(Symbols.edit, size: 20, color: t.muted, weight: FontWeight.w500),
+                    ),
                   ),
-                ),
               ],
             ),
           ],
@@ -199,7 +214,7 @@ class _StepsSheetState extends State<_StepsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Steps', style: tt.headlineSmall),
+            ScreenTitle('Steps', style: tt.headlineSmall),
             const SizedBox(height: S.xs),
             Text(isToday ? 'Today' : DateFormat('EEEE d MMMM').format(widget.day), style: tt.bodyMedium),
             const SizedBox(height: S.lg),
@@ -208,6 +223,7 @@ class _StepsSheetState extends State<_StepsSheet> {
                 FRow(
                   label: 'Steps',
                   trailing: NumberInput(
+                    label: 'Steps',
                     value: _value,
                     unit: 'steps',
                     maxDigits: 0,
@@ -280,7 +296,7 @@ Future<void> showStepsShortcutGuide(BuildContext context) {
           controller: scroll,
           padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xl),
           children: [
-            Text('Steps from Apple Health', style: tt.headlineSmall),
+            ScreenTitle('Steps from Apple Health', style: tt.headlineSmall),
             const SizedBox(height: S.xs),
             Text(
               'Shortcuts can read Apple Health even though this install of FitTrack can’t. Set this up once and '

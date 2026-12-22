@@ -7,15 +7,17 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'data/app_state.dart';
 import 'design/motion.dart';
+import 'design/page_colors.dart';
 import 'design/tokens.dart';
 import 'screens/log/food_log_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
-import 'screens/profile/profile_screen.dart';
 import 'screens/progress/progress_screen.dart';
-import 'screens/settings/settings_screen.dart';
+import 'screens/today/quick_add.dart';
 import 'screens/today/today_screen.dart';
+import 'screens/you/you_screen.dart';
 import 'services/platform_caps.dart';
 import 'widgets/common.dart';
+import 'widgets/save_status.dart';
 
 class FitTrackApp extends StatefulWidget {
   const FitTrackApp({super.key, required this.state});
@@ -27,11 +29,24 @@ class FitTrackApp extends StatefulWidget {
 
 class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   StreamSubscription<Uri>? _links;
+  Timer? _midnight;
+
+  /// Moves the app on to the new day a moment after midnight.
+  void _watchMidnight() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1, 0, 0, 1);
+    _midnight = Timer(next.difference(now), () {
+      widget.state.checkDay();
+      _watchMidnight();
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _watchMidnight();
     // fittrack://steps?count=… from a Shortcuts automation that reads Apple Health. The
     // stream also delivers the link that opened the app.
     if (PlatformCaps.isPhone) {
@@ -44,6 +59,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     if (s == AppLifecycleState.paused || s == AppLifecycleState.detached) widget.state.flush();
     // Samsung Health copies steps into Health Connect every so often: read again on return.
     if (s == AppLifecycleState.resumed) {
+      // Timers sleep with the phone, so the day may have changed while it was away.
+      widget.state.checkDay();
+      _watchMidnight();
       widget.state.refreshHealth();
       // Coming back to the app is when a new release should appear, not only at launch.
       widget.state.checkForUpdates();
@@ -53,6 +71,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     _links?.cancel();
+    _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -70,11 +89,25 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
           darkTheme: buildTheme(FT.darkTheme()),
           themeMode: widget.state.appearance,
           scrollBehavior: kIsWeb ? const _WebScrollBehavior() : null,
-          builder: (context, child) => KeyboardDismisser(child: child!),
+          builder: (context, child) => _PageColors(child: KeyboardDismisser(child: child!)),
           home: const _Root(),
         ),
       ),
     );
+  }
+}
+
+/// Keeps the web page behind the app in the theme's colours.
+class _PageColors extends StatelessWidget {
+  const _PageColors({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FT.of(context);
+    final rgb = (t.bg.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+    setPageColors(dark: t.dark, background: '#$rgb');
+    return child;
   }
 }
 
@@ -88,7 +121,9 @@ class _Root extends StatelessWidget {
     return AnimatedSwitcher(
       duration: Motion.of(context, Motion.slow),
       switchInCurve: Motion.enter,
-      child: state.profile == null
+      child: state.damagedDocument != null
+          ? const RecoveryScreen(key: ValueKey('recovery'))
+          : state.profile == null
           ? const OnboardingScreen(key: ValueKey('onboarding'))
           : const Shell(key: ValueKey('shell')),
     );
@@ -105,13 +140,15 @@ const _dests = [
   _Dest('Today', Symbols.donut_large),
   _Dest('Food log', Symbols.restaurant_menu),
   _Dest('Progress', Symbols.monitoring),
-  _Dest('Profile', Symbols.person),
-  _Dest('Settings', Symbols.settings),
+  _Dest('You', Symbols.person),
 ];
 
-/// Five top-level places (Hick's law: still a glance). Phones get the bottom bar people already know;
-/// wide windows get a side rail (Jakob's law). Tabs are switched constantly, so they don't
-/// animate (frequency of use).
+/// Where the + sits in the phone's bottom bar: the middle, under the thumb.
+const _addSlot = 2;
+
+/// Four top-level places (Hick's law: a glance) and a central + to log from any of them. Phones
+/// get the bottom bar people already know; wide windows get a side rail (Jakob's law). Tabs are
+/// switched constantly, so they don't animate (frequency of use).
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
@@ -122,10 +159,18 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _index = 0;
   ValueNotifier<({DateTime day, DateTime at})?>? _searchRequest;
+  ValueNotifier<int>? _showToday;
+
+  void _onShowToday() => setState(() => _index = 0);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final today = AppScope.read(context).showToday;
+    if (today != _showToday) {
+      _showToday?.removeListener(_onShowToday);
+      _showToday = today..addListener(_onShowToday);
+    }
     final r = AppScope.read(context).foodSearchRequest;
     if (r != _searchRequest) {
       _searchRequest?.removeListener(_onSearchRequest);
@@ -141,6 +186,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     _searchRequest?.removeListener(_onSearchRequest);
+    _showToday?.removeListener(_onShowToday);
     super.dispose();
   }
 
@@ -148,10 +194,25 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final t = FT.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 840;
-    final pages = NoEntrance(
-      child: IndexedStack(
-        index: _index,
-        children: const [TodayScreen(), FoodLogScreen(), ProgressScreen(), ProfileScreen(), SettingsScreen()],
+    // Tab goes through the page as one block, rather than hopping between it and the menu.
+    final pages = FocusTraversalGroup(
+      child: Column(
+        children: [
+          const SaveFailedBanner(),
+          Expanded(
+            child: NoEntrance(
+              child: MediaQuery.removePadding(
+                context: context,
+                // The banner already clears the status bar when it's up.
+                removeTop: AppScope.of(context).saveFailed,
+                child: IndexedStack(
+                  index: _index,
+                  children: const [TodayScreen(), FoodLogScreen(), ProgressScreen(), YouScreen()],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
 
@@ -165,24 +226,53 @@ class _ShellState extends State<Shell> {
                 color: t.surface,
                 border: Border(right: BorderSide(color: t.border)),
               ),
-              child: SafeArea(
-                child: NavigationRail(
-                  extended: extended,
-                  minExtendedWidth: 220,
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
-                  leading: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: S.lg),
-                    child: _Brand(extended: extended),
-                  ),
-                  destinations: [
-                    for (var i = 0; i < _dests.length; i++)
-                      NavigationRailDestination(
-                        icon: FIcon(_dests[i].icon, size: 24, weight: FontWeight.w500),
-                        selectedIcon: FIcon(_dests[i].icon, size: 24, weight: FontWeight.w600, fill: true, color: t.fg),
-                        label: Text(_dests[i].label),
+              child: FocusTraversalGroup(
+                child: SafeArea(
+                  child: NavigationRail(
+                    extended: extended,
+                    minExtendedWidth: 220,
+                    selectedIndex: _index,
+                    onDestinationSelected: (i) => setState(() => _index = i),
+                    leading: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: S.lg),
+                      child: Column(
+                        children: [
+                          _Brand(extended: extended),
+                          const SizedBox(height: S.lg),
+                          if (extended)
+                            SizedBox(
+                              width: 188,
+                              child: FilledButton.icon(
+                                onPressed: () => showQuickAdd(context),
+                                icon: const FIcon(Symbols.add, weight: FontWeight.w600),
+                                label: const Text('Log'),
+                              ),
+                            )
+                          else
+                            IconButton.filled(
+                              tooltip: 'Log',
+                              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+                              onPressed: () => showQuickAdd(context),
+                              icon: FIcon(Symbols.add, color: t.onAccent, weight: FontWeight.w600),
+                            ),
+                        ],
                       ),
-                  ],
+                    ),
+                    destinations: [
+                      for (var i = 0; i < _dests.length; i++)
+                        NavigationRailDestination(
+                          icon: FIcon(_dests[i].icon, size: 24, weight: FontWeight.w500),
+                          selectedIcon: FIcon(
+                            _dests[i].icon,
+                            size: 24,
+                            weight: FontWeight.w600,
+                            fill: true,
+                            color: t.fg,
+                          ),
+                          label: Text(_dests[i].label),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -199,16 +289,30 @@ class _ShellState extends State<Shell> {
           border: Border(top: BorderSide(color: t.border)),
         ),
         child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
+          selectedIndex: _index < _addSlot ? _index : _index + 1,
+          onDestinationSelected: (i) =>
+              i == _addSlot ? showQuickAdd(context) : setState(() => _index = i < _addSlot ? i : i - 1),
           animationDuration: Motion.fast,
           destinations: [
-            for (final d in _dests)
+            for (final (i, d) in _dests.indexed) ...[
+              if (i == _addSlot)
+                NavigationDestination(
+                  icon: Container(
+                    width: 48,
+                    height: 32,
+                    decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(16)),
+                    child: Center(
+                      child: FIcon(Symbols.add, size: 24, color: t.onAccent, weight: FontWeight.w600),
+                    ),
+                  ),
+                  label: 'Log',
+                ),
               NavigationDestination(
                 icon: FIcon(d.icon, size: 24, weight: FontWeight.w500),
                 selectedIcon: FIcon(d.icon, size: 24, weight: FontWeight.w600, fill: true, color: t.fg),
                 label: d.label,
               ),
+            ],
           ],
         ),
       ),

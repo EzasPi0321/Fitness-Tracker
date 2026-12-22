@@ -587,8 +587,18 @@ const _rows = <(String, String, String, double, List<double>)>[
   ('Bubble tea', 'boba milk tea pearl milk tea', 'cup (500 ml)', 500, [70, 0.6, 14.0, 1.4, 0.3, 9.0, 1.0, 10]),
 ];
 
+/// How well [text] matches a lower-case [query]: 0 when it or one of its words starts that way,
+/// 1 when it only turns up inside a word, null for no match.
+int? matchRank(String text, String query) {
+  final s = text.toLowerCase();
+  final i = s.indexOf(query);
+  if (i < 0) return null;
+  final wordStart = RegExp('(^|[^\\p{L}\\p{N}])${RegExp.escape(query)}', unicode: true);
+  return wordStart.hasMatch(s) ? 0 : 1;
+}
+
 /// Built-in foods matching [query], best first: whole-word matches on the name, then the
-/// other names, then partial matches.
+/// other names, then words that start with it, then it anywhere ("egg" in "Veggie").
 List<FoodProduct> searchCommonFoods(String query, {int limit = 8}) {
   final q = query.trim().toLowerCase();
   if (q.length < 2) return const [];
@@ -602,10 +612,8 @@ List<FoodProduct> searchCommonFoods(String query, {int limit = 8}) {
       score = 0;
     } else if (words.any((w) => w == q || w == '${q}s' || '${w}s' == q)) {
       score = 1;
-    } else if (name.contains(q) || alt.contains(q)) {
-      score = 2;
-    } else if (words.any((w) => w.startsWith(q))) {
-      score = 3;
+    } else if (matchRank('$name $alt', q) case final r?) {
+      score = 2 + r;
     } else {
       continue;
     }

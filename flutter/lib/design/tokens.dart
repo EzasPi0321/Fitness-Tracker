@@ -120,6 +120,39 @@ class FT extends ThemeExtension<FT> {
     Macro.fat => fat,
   };
 
+  // The data colours are tuned for rings and bars. On white they're too light for small text,
+  // so words and numbers in those colours use a darker version (4.5:1 or better on every
+  // light surface). Dark mode's are light enough already.
+  Color _text(Color onDark, Oklch onLight) => dark ? onDark : onLight.toColor();
+
+  Color get goodText => _text(good, const Oklch(0.48, 0.13, 150));
+  Color get warnText => _text(warn, const Oklch(0.49, 0.11, 70));
+  Color get overText => _text(over, const Oklch(0.50, 0.19, 28));
+  Color get weightText => _text(weight, const Oklch(0.48, 0.09, 205));
+
+  Color macroText(Macro m) => switch (m) {
+    Macro.protein => _text(protein, const Oklch(0.49, 0.16, 255)),
+    Macro.carbs => _text(carbs, const Oklch(0.49, 0.13, 55)),
+    Macro.fat => _text(fat, const Oklch(0.49, 0.16, 318)),
+  };
+
+  /// The readable version of [c], when it's one of the colours above.
+  Color textOf(Color c) => c == over
+      ? overText
+      : c == warn
+      ? warnText
+      : c == good
+      ? goodText
+      : c == weight
+      ? weightText
+      : c == protein
+      ? macroText(Macro.protein)
+      : c == carbs
+      ? macroText(Macro.carbs)
+      : c == fat
+      ? macroText(Macro.fat)
+      : c;
+
   static FT of(BuildContext context) => Theme.of(context).extension<FT>()!;
 
   @override
@@ -309,8 +342,9 @@ ThemeData buildTheme(FT t) {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
         backgroundColor: t.inset,
-        selectedBackgroundColor: t.raised,
-        selectedForegroundColor: t.fg,
+        // Inverted: a slightly lighter grey was next to invisible as a selection.
+        selectedBackgroundColor: t.accent,
+        selectedForegroundColor: t.onAccent,
         foregroundColor: t.muted,
         side: BorderSide(color: t.border),
         textStyle: s(13.5, FontWeight.w600),

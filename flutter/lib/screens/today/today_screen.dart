@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -42,6 +43,15 @@ class _TodayScreenState extends State<TodayScreen> {
   final _collapsed = <MealType>{};
   String? _loadedKey;
   ValueNotifier<int>? _refresh;
+  ValueNotifier<DateTime>? _todayIs;
+  DateTime _today = startOfDay(DateTime.now());
+
+  /// Past midnight: move on with the day, unless an older one was being looked at.
+  void _onNewDay() {
+    final (old, now) = (_today, _todayIs!.value);
+    _today = now;
+    sameDay(_day, old) ? _select(now) : setState(() {});
+  }
 
   @override
   void didChangeDependencies() {
@@ -50,6 +60,10 @@ class _TodayScreenState extends State<TodayScreen> {
     if (_refresh != state.healthRefresh) {
       _refresh?.removeListener(_forceLoad);
       _refresh = state.healthRefresh..addListener(_forceLoad);
+    }
+    if (_todayIs != state.today) {
+      _todayIs?.removeListener(_onNewDay);
+      _todayIs = state.today..addListener(_onNewDay);
     }
     // Rebuilds happen on every change (adding water, logging food); only re-read health data
     // when the day or the connection changed.
@@ -65,6 +79,7 @@ class _TodayScreenState extends State<TodayScreen> {
   @override
   void dispose() {
     _refresh?.removeListener(_forceLoad);
+    _todayIs?.removeListener(_onNewDay);
     _scroll.dispose();
     super.dispose();
   }
@@ -155,7 +170,7 @@ class _TodayScreenState extends State<TodayScreen> {
         if (_workouts.isNotEmpty) ...[
           const SizedBox(height: S.xl),
           FGroup(
-            label: 'Workouts',
+            label: 'Workouts from ${state.health.storeName}',
             children: [
               for (final w in _workouts)
                 FRow(
@@ -166,7 +181,7 @@ class _TodayScreenState extends State<TodayScreen> {
                       ? null
                       : Text(
                           Energy.format(w.activeCalories!),
-                          style: tt.titleSmall!.copyWith(color: t.warn, fontFeatures: tabular),
+                          style: tt.titleSmall!.copyWith(color: t.warnText, fontFeatures: tabular),
                         ),
                 ),
             ],
@@ -214,24 +229,14 @@ class _TodayScreenState extends State<TodayScreen> {
                                                 nameAndDate(DateTime.now(), state.profile?.firstName ?? ''),
                                                 style: tt.titleMedium!.copyWith(color: t.muted),
                                               ),
-                                            Text(dayTitle(_day), style: tt.headlineMedium),
+                                            ScreenTitle(dayTitle(_day)),
                                           ],
                                         ),
                                       ),
                                     ),
                                   ),
-                                  AnimatedOpacity(
-                                    opacity: isToday ? 0 : 1,
-                                    duration: Motion.of(context, Motion.fast),
-                                    child: IgnorePointer(
-                                      ignoring: isToday,
-                                      child: TextButton.icon(
-                                        onPressed: () => _select(DateTime.now()),
-                                        icon: const FIcon(Symbols.history, size: 18, weight: FontWeight.w600),
-                                        label: const Text('Back to today'),
-                                      ),
-                                    ),
-                                  ),
+                                  if (!isToday) BackToToday(onTap: () => _select(DateTime.now())),
+                                  DayPickerButton(selected: _day, onSelect: _select),
                                 ],
                               ),
                               const SizedBox(height: S.md),
@@ -251,17 +256,17 @@ class _TodayScreenState extends State<TodayScreen> {
                                             delay: const Duration(milliseconds: 40),
                                             child: WaterCard(day: _day),
                                           ),
+                                          const SizedBox(height: S.lg),
+                                          Rise(
+                                            delay: const Duration(milliseconds: 50),
+                                            child: GymCard(day: _day),
+                                          ),
                                           if (showSteps) ...[
                                             const SizedBox(height: S.lg),
                                             Rise(delay: const Duration(milliseconds: 60), child: stepsCard),
                                           ],
                                           const SizedBox(height: S.lg),
                                           Rise(delay: const Duration(milliseconds: 80), child: sleepCard),
-                                          const SizedBox(height: S.lg),
-                                          Rise(
-                                            delay: const Duration(milliseconds: 100),
-                                            child: GymCard(day: _day),
-                                          ),
                                         ],
                                       ),
                                     ),
@@ -276,7 +281,12 @@ class _TodayScreenState extends State<TodayScreen> {
                                   delay: const Duration(milliseconds: 40),
                                   child: WaterCard(day: _day),
                                 ),
-                                // Meals come before the other trackers: they're what's logged most.
+                                // The two one-tap cards sit together at the top; the rest follow the meals.
+                                const SizedBox(height: S.lg),
+                                Rise(
+                                  delay: const Duration(milliseconds: 50),
+                                  child: GymCard(day: _day),
+                                ),
                                 const SizedBox(height: S.xl),
                                 meals,
                                 if (showSteps) ...[
@@ -285,11 +295,6 @@ class _TodayScreenState extends State<TodayScreen> {
                                 ],
                                 SizedBox(height: showSteps ? S.lg : S.xl),
                                 Rise(delay: const Duration(milliseconds: 80), child: sleepCard),
-                                const SizedBox(height: S.lg),
-                                Rise(
-                                  delay: const Duration(milliseconds: 100),
-                                  child: GymCard(day: _day),
-                                ),
                               ],
                               const SizedBox(height: S.xxl),
                             ],
@@ -341,88 +346,198 @@ class _SampleBanner extends StatelessWidget {
   }
 }
 
-/// The last three weeks as a swipeable strip; edges fade so it's clear there's more.
-class DayCarousel extends StatelessWidget {
+/// Shown while another day is open.
+class BackToToday extends StatelessWidget {
+  const BackToToday({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onTap,
+    // Short where the day's own name needs the room.
+    child: Text(MediaQuery.sizeOf(context).width < 400 ? 'Today' : 'Back to today', semanticsLabel: 'Back to today'),
+  );
+}
+
+/// Opens any day, for the ones the strip doesn't reach.
+class DayPickerButton extends StatelessWidget {
+  const DayPickerButton({super.key, required this.selected, required this.onSelect});
+  final DateTime selected;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Choose a day',
+    onPressed: () async {
+      final d = await showDatePicker(
+        context: context,
+        initialDate: selected,
+        firstDate: DateTime(2000),
+        lastDate: DateTime.now(),
+      );
+      if (d != null) onSelect(d);
+    },
+    icon: FIcon(Symbols.calendar_month, color: FT.of(context).fg, weight: FontWeight.w500),
+  );
+}
+
+/// Three weeks as a swipeable strip, ending today (or just after an older day being looked at);
+/// edges fade so it's clear there's more. One Tab stop: the arrow keys move between days.
+class DayCarousel extends StatefulWidget {
   const DayCarousel({super.key, required this.selected, required this.onSelect});
   final DateTime selected;
   final ValueChanged<DateTime> onSelect;
 
   @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final t = FT.of(context);
-    final tt = Theme.of(context).textTheme;
-    final today = startOfDay(DateTime.now());
-    final target = state.targets.calories;
+  State<DayCarousel> createState() => _DayCarouselState();
+}
 
-    return SizedBox(
-      height: 92,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // Size the days so a whole number fit, so no day is cut off at the left edge.
-          const gap = S.sm;
-          final avail = box.maxWidth - 2 * S.xl + gap;
-          final count = (avail / (56 + gap)).floor().clamp(1, 21);
-          final dayWidth = avail / count - gap;
-          return _strip(context, state, t, tt, today, target, dayWidth);
-        },
+class _DayCarouselState extends State<DayCarousel> {
+  static const _days = 21;
+  final _scroll = ScrollController();
+  bool _focused = false;
+  double _dayWidth = 56;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The day at the right-hand end.
+  DateTime get _end {
+    final today = startOfDay(DateTime.now());
+    final sel = startOfDay(widget.selected);
+    return sel.isAfter(addDays(today, -_days)) ? today : addDays(sel, 3);
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final step = switch (e.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => -1,
+      LogicalKeyboardKey.arrowRight => 1,
+      _ => 0,
+    };
+    if (step == 0) return KeyEventResult.ignored;
+    final next = addDays(startOfDay(widget.selected), step);
+    if (!next.isAfter(startOfDay(DateTime.now()))) {
+      widget.onSelect(next);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Keeps the chosen day on screen while the arrow keys move it.
+  void _reveal() {
+    if (!mounted || !_scroll.hasClients) return;
+    final i = DateTime.utc(
+      _end.year,
+      _end.month,
+      _end.day,
+    ).difference(DateTime.utc(widget.selected.year, widget.selected.month, widget.selected.day)).inDays;
+    final p = _scroll.position;
+    final at = i * (_dayWidth + S.sm);
+    if (at < p.pixels) {
+      _scroll.jumpTo(at.clamp(p.minScrollExtent, p.maxScrollExtent));
+    } else if (at + _dayWidth + 2 * S.xl > p.pixels + p.viewportDimension) {
+      _scroll.jumpTo((at + _dayWidth + 2 * S.xl - p.viewportDimension).clamp(p.minScrollExtent, p.maxScrollExtent));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FT.of(context);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: 'Days',
+      child: Focus(
+        onKeyEvent: _key,
+        onFocusChange: (v) => setState(() => _focused = v),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: _focused && FocusManager.instance.highlightMode == FocusHighlightMode.traditional
+                  ? t.fg
+                  : Colors.transparent,
+              width: 2,
+            ),
+          ),
+          child: ExcludeFocus(
+            child: SizedBox(
+              height: 92,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // Size the days so a whole number fit, so no day is cut off at the left edge.
+                  const gap = S.sm;
+                  final avail = box.maxWidth - 2 * S.xl + gap;
+                  final count = (avail / (56 + gap)).floor().clamp(1, _days);
+                  _dayWidth = avail / count - gap;
+                  return FadeEdges(
+                    inset: 0.06,
+                    child: ListView.separated(
+                      controller: _scroll,
+                      scrollDirection: Axis.horizontal,
+                      reverse: true, // today sits at the right edge, like a calendar strip
+                      padding: const EdgeInsets.symmetric(horizontal: S.xl),
+                      itemCount: _days,
+                      separatorBuilder: (_, _) => const SizedBox(width: gap),
+                      itemBuilder: (context, i) => _day(context, addDays(_end, -i)),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _strip(
-    BuildContext context,
-    AppState state,
-    FT t,
-    TextTheme tt,
-    DateTime today,
-    double target,
-    double dayWidth,
-  ) {
-    return FadeEdges(
-      inset: 0.06,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        reverse: true, // today sits at the right edge, like a calendar strip
-        padding: const EdgeInsets.symmetric(horizontal: S.xl),
-        itemCount: 21,
-        separatorBuilder: (_, _) => const SizedBox(width: S.sm),
-        itemBuilder: (context, i) {
-          final day = addDays(today, -i);
-          final isSel = sameDay(day, selected);
-          final kcal = state.consumedOn(day).calories;
-          return Squishy(
-            onTap: () => onSelect(day),
-            feel: PressFeel.subtle,
-            semanticLabel: DateFormat('EEEE, MMMM d').format(day),
-            child: AnimatedContainer(
-              duration: Motion.of(context, Motion.fast),
-              curve: Motion.standard,
-              width: dayWidth,
-              decoration: BoxDecoration(
-                color: isSel ? t.raised : Colors.transparent,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: isSel ? t.border : Colors.transparent),
-                boxShadow: isSel ? t.shadow : null,
+  Widget _day(BuildContext context, DateTime day) {
+    final state = AppScope.of(context);
+    final t = FT.of(context);
+    final tt = Theme.of(context).textTheme;
+    final target = state.targets.calories;
+    final isSel = sameDay(day, widget.selected);
+    final kcal = state.consumedOn(day).calories;
+    final progress = target > 0 ? kcal / target : 0.0;
+    return Squishy(
+      onTap: () => widget.onSelect(day),
+      feel: PressFeel.subtle,
+      selected: isSel,
+      semanticLabel:
+          '${DateFormat('EEEE, MMMM d').format(day)}, '
+          '${kcal > 0 ? Energy.format(kcal) : 'nothing logged'}${progress > 1.1 ? ', over your goal' : ''}',
+      child: ExcludeSemantics(
+        child: AnimatedContainer(
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.standard,
+          width: _dayWidth,
+          decoration: BoxDecoration(
+            color: isSel ? t.raised : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: isSel ? t.border : Colors.transparent),
+            boxShadow: isSel ? t.shadow : null,
+          ),
+          padding: const EdgeInsets.symmetric(vertical: S.sm),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                DateFormat('EEE').format(day).substring(0, 2),
+                style: tt.labelMedium!.copyWith(color: isSel ? t.fg : t.muted),
               ),
-              padding: const EdgeInsets.symmetric(vertical: S.sm),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    DateFormat('EEE').format(day).substring(0, 2),
-                    style: tt.labelMedium!.copyWith(color: isSel ? t.fg : t.muted),
-                  ),
-                  MiniRing(progress: target > 0 ? kcal / target : 0, size: 28),
-                  Text(
-                    '${day.day}',
-                    style: tt.titleSmall!.copyWith(fontFeatures: tabular, color: isSel ? t.fg : t.muted),
-                  ),
-                ],
+              MiniRing(progress: progress, size: 28),
+              Text(
+                '${day.day}',
+                style: tt.titleSmall!.copyWith(fontFeatures: tabular, color: isSel ? t.fg : t.muted),
               ),
-            ),
-          );
-        },
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -439,7 +554,7 @@ class _SummaryCard extends StatelessWidget {
     this.foodScore,
   });
 
-  /// The day's health score: each food weighted by its calories.
+  /// The day's food score: each food weighted by its calories.
   final int? foodScore;
   final Nutrients consumed;
   final Nutrients targets;
@@ -452,7 +567,8 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = FT.of(context);
     final budget = targets.calories + (includeActive ? active : 0);
-    final narrow = MediaQuery.sizeOf(context).width < 400;
+    final width = MediaQuery.sizeOf(context).width;
+    final narrow = width < 400, tiny = width < 360;
 
     final tt = Theme.of(context).textTheme;
     final left = budget - consumed.calories;
@@ -464,7 +580,7 @@ class _SummaryCard extends StatelessWidget {
           child: Text(
             left >= 0 ? (Energy.isKJ ? 'Kilojoules left' : 'Calories left') : 'Over your goal',
             key: ValueKey(left >= 0),
-            style: tt.bodyMedium!.copyWith(color: left >= 0 ? t.muted : t.over),
+            style: tt.bodyMedium!.copyWith(color: left >= 0 ? t.muted : t.overText),
           ),
         ),
         Row(
@@ -478,7 +594,11 @@ class _SummaryCard extends StatelessWidget {
                 child: CountUp(
                   value: left.abs(),
                   format: (v) => whole(Energy.toDisplay(v)),
-                  style: tt.displaySmall!.copyWith(fontSize: narrow ? 48 : 56, height: 1.05, fontFeatures: tabular),
+                  style: tt.displaySmall!.copyWith(
+                    fontSize: tiny ? 36 : (narrow ? 48 : 56),
+                    height: 1.05,
+                    fontFeatures: tabular,
+                  ),
                 ),
               ),
             ),
@@ -511,7 +631,7 @@ class _SummaryCard extends StatelessWidget {
                 consumed: consumed.calories,
                 budget: budget,
                 pulse: pulse,
-                size: narrow ? 108 : 116,
+                size: tiny ? 96 : (narrow ? 108 : 116),
                 stroke: 8,
                 showCenter: false,
                 // Eaten out of the goal: what the ring is filled with.
@@ -520,21 +640,29 @@ class _SummaryCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: S.xl + S.sm),
-          Row(
-            children: [
-              for (final m in Macro.values)
-                Expanded(
-                  child: MacroGauge(label: m.title, consumed: consumed.of(m), target: targets.of(m), color: t.macro(m)),
-                ),
-              // Quality beside quantity: its own gauge, in the score's colour.
-              Expanded(
-                child: ScoreGauge(
+          LayoutBuilder(
+            builder: (context, c) {
+              final gauges = [
+                for (final m in Macro.values)
+                  MacroGauge(label: m.title, consumed: consumed.of(m), target: targets.of(m), color: t.macro(m)),
+                // Quality beside quantity: its own gauge, in the score's colour.
+                ScoreGauge(
                   score: foodScore,
                   color: foodScore == null ? t.muted : scoreColor(t, foodScore!),
                   band: foodScore == null ? '' : ScoreBand.of(foodScore!).label,
                 ),
-              ),
-            ],
+              ];
+              Widget row(Iterable<Widget> g) => Row(children: [for (final w in g) Expanded(child: w)]);
+              // Two by two on the narrowest phones, where four side by side run together.
+              if (c.maxWidth >= 280) return row(gauges);
+              return Column(
+                children: [
+                  row(gauges.take(2)),
+                  const SizedBox(height: S.lg),
+                  row(gauges.skip(2)),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -632,9 +760,11 @@ class _MealCard extends StatelessWidget {
                           padding: EdgeInsets.symmetric(horizontal: S.lg, vertical: entries.isEmpty ? 14 : 12),
                           child: Row(
                             children: [
-                              if (entries.isEmpty)
-                                Text('Nothing logged yet', style: tt.bodyMedium!.copyWith(color: t.muted)),
-                              const Spacer(),
+                              Expanded(
+                                child: entries.isEmpty
+                                    ? Text('Nothing logged yet', style: tt.bodyMedium!.copyWith(color: t.muted))
+                                    : const SizedBox.shrink(),
+                              ),
                               FIcon(Symbols.add, size: 18, color: t.fg, weight: FontWeight.w600),
                               const SizedBox(width: 4),
                               Text('Add', style: tt.labelLarge!.copyWith(color: t.fg)),
@@ -665,14 +795,24 @@ class _EntryRow extends StatelessWidget {
     final row = InkWell(
       onTap: () => showEditEntrySheet(context, entry),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(S.lg, S.md, S.lg, S.md),
+        padding: const EdgeInsets.fromLTRB(S.sm, S.sm, S.lg, S.sm),
         child: Row(
           children: [
-            SizedBox(
-              width: 28,
-              child: FIcon(sourceIcon(entry.source), size: 18, color: t.muted, weight: FontWeight.w400),
-            ),
-            const SizedBox(width: S.md),
+            // The food score, big enough to tap; how it was logged when there's no score.
+            if (entry.healthScore case final score?)
+              ScoreBadge(
+                score.score,
+                size: 12,
+                onTap: () => showScoreSheet(context, name: entry.name, score: score, entry: entry),
+              )
+            else
+              SizedBox(
+                width: 44,
+                child: Center(
+                  child: FIcon(sourceIcon(entry.source), size: 18, color: t.muted, weight: FontWeight.w400),
+                ),
+              ),
+            const SizedBox(width: S.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -685,25 +825,11 @@ class _EntryRow extends StatelessWidget {
                       if (entry.trust != null) ...[const SizedBox(width: 4), TrustTag(entry.trust!, compact: true)],
                     ],
                   ),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          [?entry.brand, entry.portionDescription].join(' · '),
-                          style: tt.bodySmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (entry.healthScore case final score?) ...[
-                        const SizedBox(width: S.sm),
-                        ScoreBadge(
-                          score.score,
-                          size: 12,
-                          onTap: () => showScoreSheet(context, name: entry.name, score: score, entry: entry),
-                        ),
-                      ],
-                    ],
+                  Text(
+                    [?entry.brand, entry.portionDescription].join(' · '),
+                    style: tt.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
@@ -725,10 +851,10 @@ class _EntryRow extends StatelessWidget {
       key: ValueKey(entry.id),
       direction: DismissDirection.endToStart,
       background: Container(
-        color: t.over,
+        color: t.overText,
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: S.xl),
-        child: const FIcon(Symbols.delete, color: Colors.white, weight: FontWeight.w600),
+        child: FIcon(Symbols.delete, color: t.onAccent, weight: FontWeight.w600),
       ),
       onDismissed: (_) {
         state.deleteEntry(entry);

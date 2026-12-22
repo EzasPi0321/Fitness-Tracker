@@ -115,7 +115,7 @@ class _CalorieRingState extends State<CalorieRing> with SingleTickerProviderStat
                                   child: Text(
                                     remaining >= 0 ? '${Energy.label} left' : '${Energy.label} over',
                                     key: ValueKey(remaining >= 0),
-                                    style: tt.labelMedium!.copyWith(color: remaining >= 0 ? t.muted : t.over),
+                                    style: tt.labelMedium!.copyWith(color: remaining >= 0 ? t.muted : t.overText),
                                   ),
                                 ),
                               ],
@@ -219,8 +219,9 @@ class MacroGauge extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
-    final over = consumed > target * 1.1;
-    final c = over ? t.over : color;
+    // Over a macro target isn't a warning (extra protein rarely is), so it keeps its colour and
+    // says by how much. Red is kept for calories.
+    final over = target > 0 && consumed > target * 1.1;
     final frac = target > 0 ? (consumed / target).clamp(0.0, 1.0) : 0.0;
     return Semantics(
       label: label,
@@ -238,9 +239,17 @@ class MacroGauge extends StatelessWidget {
                 curve: Motion.settle,
                 builder: (context, f, _) => CustomPaint(
                   isComplex: true,
-                  painter: _GaugePainter(f, c, t),
+                  painter: _GaugePainter(f, color, t),
                   child: Center(
-                    child: Text(whole(consumed), style: tt.titleSmall!.copyWith(fontFeatures: tabular)),
+                    // The share, not the grams again: those are written underneath.
+                    child: Text(
+                      over
+                          ? '+${whole(consumed - target)} g'
+                          : target > 0
+                          ? '${whole(consumed / target * 100)}%'
+                          : '–',
+                      style: tt.titleSmall!.copyWith(fontFeatures: tabular),
+                    ),
                   ),
                 ),
               ),
@@ -304,7 +313,7 @@ class ScoreGauge extends StatelessWidget {
           Text(
             s == null ? 'Log food' : band,
             style: tt.bodySmall!.copyWith(
-              color: s == null ? null : color,
+              color: s == null ? null : t.textOf(color),
               fontWeight: s == null ? null : FontWeight.w600,
             ),
           ),
@@ -382,6 +391,8 @@ class _MiniPainter extends CustomPainter {
         paint..color = p > 1.1 ? t.over : t.calories,
       );
     }
+    // Over the goal also gets a dot, so it doesn't rest on telling red from green.
+    if (p > 1.1) canvas.drawCircle(c, 3.5, Paint()..color = t.over);
   }
 
   @override

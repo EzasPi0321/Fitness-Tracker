@@ -81,9 +81,9 @@ void main() {
     expect(offsetOf(tester), greaterThan(before), reason: 'slow drag on a row did not scroll');
   }, variant: phone);
 
-  testWidgets('Today, Progress and Settings scroll from a finger', (tester) async {
+  testWidgets('Today, Progress and You scroll from a finger', (tester) async {
     await pump(tester, sample: true);
-    for (final tab in ['Today', 'Progress', 'Settings']) {
+    for (final tab in ['Today', 'Progress', 'You']) {
       if (tab != 'Today') {
         await tester.tap(find.text(tab).last);
         await tester.pumpAndSettle();
@@ -116,7 +116,7 @@ void main() {
       }
       // Let go and wait: it must stay at the bottom, not spring back.
       await tester.pump(const Duration(seconds: 2));
-      final last = tester.getRect(find.textContaining('You can fine-tune any number later'));
+      final last = tester.getRect(find.textContaining('You can change any of this later'));
       final button = tester.getRect(find.text('Start tracking'));
       expect(last.bottom, lessThan(button.top), reason: 'last line hidden: $last vs button $button');
     }, variant: phone);

@@ -30,7 +30,6 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
   late double? _qty = widget.entry.quantity;
   late MealType _meal = widget.entry.meal;
   late DateTime _time = widget.entry.consumedAt;
-  bool _confirmDelete = false;
   bool _showParts = false;
 
   /// Logged by weight or volume rather than servings.
@@ -76,6 +75,15 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
     await AppScope.read(context).updateEntry(e, previousTime: previous);
   }
 
+  /// Straight away, with a way back, like swiping it off the list.
+  void _delete() {
+    final state = AppScope.read(context);
+    final e = widget.entry;
+    Navigator.pop(context);
+    state.deleteEntry(e);
+    showToast(context, 'Deleted ${e.name}', actionLabel: 'Undo', onAction: () => state.restoreEntry(e));
+  }
+
   Future<void> _pickTime() async {
     final picked = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_time));
     if (picked != null) {
@@ -107,9 +115,7 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
           for (final c in parts)
             FRow(
               label: c.name,
-              sub:
-                  '${whole(c.grams * k)} g · P ${whole(c.nutrients.protein * k)}  '
-                  'C ${whole(c.nutrients.carbs * k)}  F ${whole(c.nutrients.fat * k)}',
+              sub: '${whole(c.grams * k)} g · ${macroLine(c.nutrients * k)}',
               trailing: Text(
                 Energy.format(c.nutrients.calories * k),
                 style: tt.bodyLarge!.copyWith(fontFeatures: tabular),
@@ -136,7 +142,14 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          NumberInput(key: ValueKey(weight), value: shown, maxDigits: weight ? 0 : 2, width: 90, onChanged: set),
+          NumberInput(
+            key: ValueKey(weight),
+            label: 'Portion',
+            value: shown,
+            maxDigits: weight ? 0 : 2,
+            width: 90,
+            onChanged: set,
+          ),
           const SizedBox(width: S.sm),
           Stepper2(
             minusEnabled: (shown ?? 0) > step,
@@ -162,7 +175,7 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(e.name, style: tt.headlineSmall),
+            ScreenTitle(e.name, style: tt.headlineSmall),
             if (e.brand != null) Text(e.brand!, style: tt.bodyMedium!.copyWith(color: t.muted)),
             const SizedBox(height: S.xl),
             if (_perServing != null) ...[
@@ -224,38 +237,11 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
             const SizedBox(height: S.xl),
             FilledButton(onPressed: (_qty ?? 0) > 0 ? _save : null, child: const Text('Save changes')),
             const SizedBox(height: S.sm),
-            AnimatedSwitcher(
-              duration: Motion.of(context, Motion.base),
-              child: _confirmDelete
-                  ? Row(
-                      key: const ValueKey('confirm'),
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => setState(() => _confirmDelete = false),
-                            child: const Text('Keep'),
-                          ),
-                        ),
-                        const SizedBox(width: S.sm),
-                        Expanded(
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(backgroundColor: t.over),
-                            onPressed: () {
-                              Navigator.pop(context);
-                              AppScope.read(context).deleteEntry(e);
-                            },
-                            child: const Text('Delete'),
-                          ),
-                        ),
-                      ],
-                    )
-                  : TextButton.icon(
-                      key: const ValueKey('ask'),
-                      style: TextButton.styleFrom(foregroundColor: t.over),
-                      onPressed: () => setState(() => _confirmDelete = true),
-                      icon: const FIcon(Symbols.delete, size: 18, weight: FontWeight.w600),
-                      label: const Text('Delete entry'),
-                    ),
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: t.overText),
+              onPressed: _delete,
+              icon: const FIcon(Symbols.delete, size: 18, weight: FontWeight.w600),
+              label: const Text('Delete entry'),
             ),
           ],
         ),

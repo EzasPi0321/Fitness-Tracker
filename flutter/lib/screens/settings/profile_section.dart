@@ -32,11 +32,15 @@ class ProfileSection extends StatelessWidget {
     final heightField = metric
         ? NumberInput(
             key: const ValueKey('cm'),
+            label: 'Height',
+            min: 100,
+            max: 250,
+            emptyAllowed: false,
             value: p.heightCm.roundToDouble(),
             unit: 'cm',
             maxDigits: 0,
             onChanged: (v) {
-              if (v != null && v >= 100 && v <= 250) update((p) => p.heightCm = v);
+              if (v != null) update((p) => p.heightCm = v);
             },
           )
         : Row(
@@ -44,6 +48,10 @@ class ProfileSection extends StatelessWidget {
             children: [
               NumberInput(
                 key: const ValueKey('ft'),
+                label: 'Height',
+                min: 4,
+                max: 8,
+                emptyAllowed: false,
                 value: (totalInches ~/ 12).toDouble(),
                 unit: 'ft',
                 maxDigits: 0,
@@ -57,12 +65,16 @@ class ProfileSection extends StatelessWidget {
               const SizedBox(width: S.sm),
               NumberInput(
                 key: const ValueKey('in'),
+                label: 'Height',
+                min: 0,
+                max: 11,
+                emptyAllowed: false,
                 value: (totalInches % 12).toDouble(),
                 unit: 'in',
                 maxDigits: 0,
                 width: 76,
                 onChanged: (v) {
-                  if (v == null || v < 0 || v >= 12) return;
+                  if (v == null) return;
                   final inches = (totalInches ~/ 12) * 12 + v.round();
                   if (inches >= 40 && inches <= 98) update((p) => p.heightCm = inches * centimetersPerInch);
                 },
@@ -70,21 +82,19 @@ class ProfileSection extends StatelessWidget {
             ],
           );
 
-    Widget figure(String label, double kcal, {bool strong = false}) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: tt.bodySmall),
-          CountUp(
-            value: kcal,
-            format: Energy.format,
-            style: (strong ? tt.titleLarge : tt.titleMedium)!.copyWith(
-              fontFeatures: tabular,
-              color: strong ? t.calories : null,
-            ),
+    Widget figure(String label, double kcal, {bool strong = false}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: tt.bodySmall),
+        CountUp(
+          value: kcal,
+          format: Energy.format,
+          style: (strong ? tt.titleLarge : tt.titleMedium)!.copyWith(
+            fontFeatures: tabular,
+            color: strong ? t.goodText : null,
           ),
-        ],
-      ),
+        ),
+      ],
     );
 
     return Column(
@@ -94,7 +104,7 @@ class ProfileSection extends StatelessWidget {
         // Goal first: it's the decision people come here to change most.
         SegmentedButton<WeightGoal>(
           segments: const [
-            ButtonSegment(value: WeightGoal.lose, label: Text('Cut')),
+            ButtonSegment(value: WeightGoal.lose, label: Text('Lose')),
             ButtonSegment(value: WeightGoal.maintain, label: Text('Maintain')),
             ButtonSegment(value: WeightGoal.gain, label: Text('Gain')),
           ],
@@ -130,12 +140,16 @@ class ProfileSection extends StatelessWidget {
             FRow(
               label: 'Age',
               trailing: NumberInput(
+                label: 'Age',
+                min: 13,
+                max: 110,
+                emptyAllowed: false,
                 value: p.age.toDouble(),
                 unit: 'years',
                 maxDigits: 0,
                 width: 120,
                 onChanged: (v) {
-                  if (v == null || v < 13 || v > 110) return;
+                  if (v == null) return;
                   final now = DateTime.now();
                   update((p) => p.birthDate = DateTime(now.year - v.round(), now.month, now.day));
                 },
@@ -151,18 +165,19 @@ class ProfileSection extends StatelessWidget {
                   : 'Your weigh-in trend',
               trailing: NumberInput(
                 key: ValueKey('w$metric'),
+                label: 'Weight',
+                min: metric ? 30 : 67,
+                max: metric ? 350 : 771,
+                emptyAllowed: false,
                 value: ((metric ? p.weightKg : p.weightKg * poundsPerKilogram) * 10).round() / 10,
                 unit: metric ? 'kg' : 'lb',
                 onChanged: (v) {
                   if (v == null) return;
-                  final kg = metric ? v : v / poundsPerKilogram;
-                  if (kg >= 30 && kg <= 350) {
-                    update(
-                      (p) => p
-                        ..weightKg = kg
-                        ..weightTypedAt = DateTime.now(),
-                    );
-                  }
+                  update(
+                    (p) => p
+                      ..weightKg = metric ? v : v / poundsPerKilogram
+                      ..weightTypedAt = DateTime.now(),
+                  );
                 },
               ),
             ),
@@ -259,12 +274,24 @@ class ProfileSection extends StatelessWidget {
         const SizedBox(height: S.md),
         FCard(
           padding: const EdgeInsets.all(S.lg),
-          child: Row(
-            children: [
-              figure('BMR', bmr.floorToDouble()),
-              figure('TDEE', tdee),
-              figure('Daily target', plan.targets.calories, strong: true),
-            ],
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final figures = [
+                figure('BMR', bmr),
+                figure('TDEE', tdee),
+                figure('Daily target', plan.targets.calories, strong: true),
+              ];
+              // Side by side they'd run into each other on a narrow phone.
+              if (c.maxWidth >= 290) {
+                return Row(children: [for (final f in figures) Expanded(child: f)]);
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (i, f) in figures.indexed) ...[if (i > 0) const SizedBox(height: S.sm), f],
+                ],
+              );
+            },
           ),
         ),
         Padding(
@@ -275,7 +302,9 @@ class ProfileSection extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Mifflin–St Jeor. Changing anything here updates your daily targets below.',
+                  p.customTargets
+                      ? 'Mifflin–St Jeor. Your daily targets are your own, so changes here won’t replace them.'
+                      : 'Mifflin–St Jeor. Changing anything here updates your daily targets.',
                   style: tt.bodySmall,
                 ),
               ),
@@ -302,8 +331,8 @@ String goalLine(UserProfile p, double calories, double tdee) {
   final pace = p.pace;
   if (pace == null) {
     return p.goal == WeightGoal.lose
-        ? 'Cut: TDEE − ${Energy.format(500)}, about 0.5 kg (1 lb) a week. Add a target weight and date to set the pace.'
-        : 'Gain: TDEE + ${Energy.format(300)}, a lean surplus. Add a target weight and date to set the pace.';
+        ? 'Lose weight: TDEE − ${Energy.format(500)}, about 0.5 kg (1 lb) a week. Add a target weight and date to set the pace.'
+        : 'Gain weight: TDEE + ${Energy.format(300)}, a lean surplus. Add a target weight and date to set the pace.';
   }
   final verb = pace.kgToGo < 0 ? 'Lose' : 'Gain';
   final next = p.planUpdatedAt == null
@@ -322,7 +351,7 @@ String goalLine(UserProfile p, double calories, double tdee) {
       'so TDEE\u00A0$adj.$floor$next';
 }
 
-/// Target weight and the date to reach it, for a cut or gain (Profile and onboarding).
+/// Target weight and the date to reach it, for losing or gaining (You and onboarding).
 class TargetGroup extends StatelessWidget {
   const TargetGroup({super.key, required this.profile, required this.update});
   final UserProfile profile;
@@ -355,9 +384,12 @@ class TargetGroup extends StatelessWidget {
       children: [
         FRow(
           label: 'Target weight',
-          sub: p.goal == WeightGoal.lose ? 'Where the cut ends' : 'Where the gain ends',
+          sub: 'Where you want to end up',
           trailing: NumberInput(
             key: ValueKey('tw$metric'),
+            label: 'Target weight',
+            min: metric ? 30 : 67,
+            max: metric ? 350 : 771,
             value: target == null ? null : ((metric ? target : target * poundsPerKilogram) * 10).round() / 10,
             unit: metric ? 'kg' : 'lb',
             hint: metric
@@ -365,8 +397,7 @@ class TargetGroup extends StatelessWidget {
                 : oneDecimal((p.weightKg + (p.goal == WeightGoal.lose ? -5 : 3)) * poundsPerKilogram),
             onChanged: (v) {
               if (v == null) return update((p) => p.targetWeightKg = null);
-              final kg = metric ? v : v / poundsPerKilogram;
-              if (kg >= 30 && kg <= 350) update((p) => p.targetWeightKg = kg);
+              update((p) => p.targetWeightKg = metric ? v : v / poundsPerKilogram);
             },
           ),
         ),

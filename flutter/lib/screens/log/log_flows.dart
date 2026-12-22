@@ -14,6 +14,7 @@ import '../../services/ai_vision.dart';
 import '../../services/label_ocr.dart';
 import '../../services/open_food_facts.dart';
 import '../../services/platform_caps.dart';
+import '../../widgets/api_key.dart';
 import '../../widgets/score.dart';
 import '../../widgets/common.dart';
 import 'manual_entry_screen.dart';
@@ -34,6 +35,7 @@ Future<void> logAndCelebrate(BuildContext context, List<FoodEntry> entries) asyn
   final what = entries.length == 1 ? entries.first.name : '${entries.length} items';
   // The score lands with the confirmation: one food's own, or the plate's weighted by calories.
   final score = averageScore(entries);
+  final timing = toastTiming(context, hasAction: true);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
@@ -51,8 +53,8 @@ Future<void> logAndCelebrate(BuildContext context, List<FoodEntry> entries) asyn
           ],
         ],
       ),
-      duration: const Duration(seconds: 3),
-      persist: false, // closes on its own, Undo or not
+      duration: timing.duration,
+      persist: timing.persist,
       action: SnackBarAction(
         label: 'Undo',
         onPressed: () {
@@ -87,12 +89,13 @@ Future<void> openBarcodeScanner(BuildContext context, {required DateTime day, Da
 
 /// Desktop and web: type the digits under the barcode instead of scanning.
 Future<void> openBarcodeEntry(BuildContext context, {required DateTime day, DateTime? at}) async {
-  final code = await showDialog<String>(context: context, builder: (_) => const _BarcodeDialog());
+  final code = await showDialog<String>(context: context, builder: (_) => const BarcodeDialog());
   if (code != null && context.mounted) await lookUpBarcode(context, code, day: day, at: at);
 }
 
-Future<void> openSnapMeal(BuildContext context, {required DateTime day, DateTime? at}) {
-  return Navigator.of(context).push(
+Future<void> openSnapMeal(BuildContext context, {required DateTime day, DateTime? at}) async {
+  if (!await ensureApiKey(context, what: 'Photo estimates') || !context.mounted) return;
+  await Navigator.of(context).push(
     MaterialPageRoute(
       builder: (_) => SnapMealScreen(day: day, at: at),
     ),
@@ -131,7 +134,14 @@ Future<void> lookUpBarcode(BuildContext context, String raw, {required DateTime 
   } else if (product != null || error == FoodLookupException.notFound.message) {
     await _offerLabelPhoto(context, code, product, day: day, at: at);
   } else {
-    showToast(context, error ?? 'Lookup failed.');
+    showToast(
+      context,
+      error ?? 'Lookup failed.',
+      actionLabel: 'Try again',
+      onAction: () {
+        if (context.mounted) lookUpBarcode(context, raw, day: day, at: at);
+      },
+    );
   }
 }
 
@@ -142,14 +152,15 @@ class _LookupIndicator extends StatelessWidget {
   Widget build(BuildContext context) => const _BusyCard('Looking up product…');
 }
 
-class _BarcodeDialog extends StatefulWidget {
-  const _BarcodeDialog();
+/// Types a barcode in, checking there are enough digits. Returns what was typed.
+class BarcodeDialog extends StatefulWidget {
+  const BarcodeDialog({super.key});
 
   @override
-  State<_BarcodeDialog> createState() => _BarcodeDialogState();
+  State<BarcodeDialog> createState() => _BarcodeDialogState();
 }
 
-class _BarcodeDialogState extends State<_BarcodeDialog> {
+class _BarcodeDialogState extends State<BarcodeDialog> {
   final _ctl = TextEditingController();
 
   // Accepts spaces and dashes as typed from a package; only the digits matter.
@@ -222,13 +233,13 @@ Future<void> _offerLabelPhoto(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
+          ScreenTitle(
             partial == null ? 'Not in the database yet' : 'No nutrition facts for this one',
             style: tt.headlineSmall,
           ),
           const SizedBox(height: S.sm),
           Text(
-            'Photograph the nutrition label and FitTrack will read the numbers for you to check (no API key needed on a phone). '
+            'Photograph the nutrition label and FitTrack will read the numbers for you to check${LabelOcr.isAvailable ? ', with no API key needed' : ''}. '
             "It’s saved under barcode $code, so the next scan finds it.",
             style: tt.bodyMedium!.copyWith(color: t.muted),
           ),
@@ -275,6 +286,9 @@ Future<void> _offerLabelPhoto(
 /// any failure; returns null if the user cancels or it fails.
 Future<LabelReading?> readLabelPhoto(BuildContext context, ImageSource source) async {
   final state = AppScope.read(context);
+  final onDevice = LabelOcr.isAvailable;
+  // Without the phone's own reader it takes an AI key: ask before the photo, not after.
+  if (!onDevice && (!await ensureApiKey(context, what: 'Label photos') || !context.mounted)) return null;
   final XFile? file;
   try {
     file = await ImagePicker().pickImage(source: source);
@@ -285,12 +299,6 @@ Future<LabelReading?> readLabelPhoto(BuildContext context, ImageSource source) a
   if (file == null || !context.mounted) return null;
   final key = (await state.keys.read(state.visionProvider.keyName)).trim();
   if (!context.mounted) return null;
-  final onDevice = LabelOcr.isAvailable;
-  if (key.isEmpty && !onDevice) {
-    // Desktop has no on-device reader, so it needs an AI key.
-    showToast(context, VisionException.missingKey.message);
-    return null;
-  }
   showDialog<void>(
     context: context,
     barrierDismissible: false,

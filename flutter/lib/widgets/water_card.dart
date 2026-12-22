@@ -17,30 +17,6 @@ class WaterCard extends StatelessWidget {
   const WaterCard({super.key, required this.day});
   final DateTime day;
 
-  /// Adds water, with Undo in the toast: a mistaken tap is fixed where the eye already is.
-  void _add(BuildContext context, double ml, bool metric) {
-    AppScope.read(context).addWater(ml, logTimestamp(day));
-    showToast(
-      context,
-      'Added ${Volume.format(ml, metric: metric)} of water',
-      actionLabel: 'Undo',
-      onAction: () {
-        if (context.mounted) AppScope.read(context).undoWater(day);
-      },
-    );
-  }
-
-  /// The pencil: another amount, and today's drinks, each one removable.
-  void _custom(BuildContext context, bool metric) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (_) => _WaterSheet(day: day, metric: metric, onAdd: (ml) => _add(context, ml, metric)),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -59,7 +35,7 @@ class WaterCard extends StatelessWidget {
         child: Squishy(
           onTap: () {
             HapticFeedback.lightImpact();
-            _add(context, ml, metric);
+            _addWater(context, day, ml);
           },
           feel: PressFeel.bold,
           semanticLabel: 'Add ${Volume.format(ml, metric: metric)} of water',
@@ -145,7 +121,7 @@ class WaterCard extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(S.inner(S.radiusCard, S.lg) + 6)),
                 ),
                 tooltip: 'Other amount, or remove a drink',
-                onPressed: () => _custom(context, metric),
+                onPressed: () => showWaterSheet(context, day: day),
                 icon: FIcon(Symbols.edit, size: 20, weight: FontWeight.w500),
               ),
             ],
@@ -328,6 +304,33 @@ class _GlassPainter extends CustomPainter {
       o.fill != fill || o.drop != drop || o.splash != splash || o.wave != wave || o.phase != phase || o.t != t;
 }
 
+/// Adds water, with Undo in the toast: a mistaken tap is fixed where the eye already is.
+void _addWater(BuildContext context, DateTime day, double ml) {
+  final state = AppScope.read(context);
+  state.addWater(ml, logTimestamp(day));
+  showToast(
+    context,
+    'Added ${Volume.format(ml, metric: state.profile?.usesMetric ?? true)} of water',
+    actionLabel: 'Undo',
+    onAction: () => state.undoWater(day),
+  );
+}
+
+/// Another amount, and the day's drinks, each one removable.
+void showWaterSheet(BuildContext context, {required DateTime day}) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    builder: (_) => _WaterSheet(
+      day: day,
+      metric: AppScope.read(context).profile?.usesMetric ?? true,
+      onAdd: (ml) => _addWater(context, day, ml),
+    ),
+  );
+}
+
 /// Another amount, and the day's drinks with a remove button each.
 class _WaterSheet extends StatefulWidget {
   const _WaterSheet({required this.day, required this.metric, required this.onAdd});
@@ -363,7 +366,7 @@ class _WaterSheetState extends State<_WaterSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Water', style: tt.headlineSmall),
+            ScreenTitle('Water', style: tt.headlineSmall),
             const SizedBox(height: S.lg),
             FGroup(
               label: 'Add an amount',
@@ -374,6 +377,7 @@ class _WaterSheetState extends State<_WaterSheet> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       NumberInput(
+                        label: 'Amount of water',
                         value: null,
                         unit: Volume.unit(metric: metric),
                         hint: '',
