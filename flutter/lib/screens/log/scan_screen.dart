@@ -16,6 +16,17 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb) {
+      // One decoder for every browser, served with the app (web/zxing) instead of from a CDN.
+      MobileScannerPlatform.instance
+        ..setWebBarcodeReader(WebBarcodeReader.zxingWasm)
+        ..setBarcodeLibraryScriptUrl('zxing/reader.js');
+    }
+  }
+
   final _controller = MobileScannerController(
     formats: const [
       BarcodeFormat.ean13,
@@ -24,7 +35,9 @@ class _ScanScreenState extends State<ScanScreen> {
       BarcodeFormat.upcE,
       BarcodeFormat.code128,
     ],
-    detectionSpeed: DetectionSpeed.noDuplicates,
+    // noDuplicates means "every frame" on the web, which decodes Full HD ~60 times a second and
+    // stalls a phone's browser. Normal is 4 a second; [_done] already ignores repeats.
+    detectionSpeed: kIsWeb ? DetectionSpeed.normal : DetectionSpeed.noDuplicates,
   );
   bool _done = false;
 
@@ -96,8 +109,9 @@ class _ScanScreenState extends State<ScanScreen> {
                 padding: const EdgeInsets.all(S.xl),
                 child: Text(
                   error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'Camera access is off. Allow it in Settings, or tap "Type it".'
-                      : 'The camera isn’t available. Tap "Type it" to enter the barcode.',
+                      ? 'Camera access is off. Allow it in ${kIsWeb ? 'your browser’s settings' : 'Settings'}, or tap "Type it".'
+                      : 'The camera isn’t available. Tap "Type it" to enter the barcode.'
+                            '${kIsWeb ? '\n\n${error.errorDetails?.message ?? error.errorCode.name}' : ''}',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white),
                 ),
@@ -120,7 +134,7 @@ class _ScanScreenState extends State<ScanScreen> {
             right: 0,
             bottom: 48,
             child: Text(
-              'Point at the barcode',
+              kIsWeb ? 'Hold the barcode about 20 cm away' : 'Point at the barcode',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white, fontSize: 16),
             ),

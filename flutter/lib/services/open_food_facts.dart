@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import '../models/food.dart';
@@ -23,6 +24,10 @@ class OpenFoodFactsService {
   OpenFoodFactsService({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
 
+  // A browser sends its own User-Agent. Setting one there makes Safari ask the server's
+  // permission first (a CORS preflight), which can block the lookup.
+  static const _headers = {'Accept': 'application/json', if (!kIsWeb) 'User-Agent': 'FitTrack/2.0'};
+
   static String normalizeBarcode(String raw) => raw.replaceAll(RegExp(r'\D'), '');
 
   Future<FoodProduct> product(String rawBarcode) async {
@@ -32,10 +37,7 @@ class OpenFoodFactsService {
     final http.Response res;
     try {
       res = await _client
-          .get(
-            Uri.parse('https://world.openfoodfacts.org/api/v0/product/$barcode.json'),
-            headers: const {'Accept': 'application/json', 'User-Agent': 'FitTrack/2.0'},
-          )
+          .get(Uri.parse('https://world.openfoodfacts.org/api/v0/product/$barcode.json'), headers: _headers)
           .timeout(const Duration(seconds: 15));
     } catch (_) {
       throw FoodLookupException.offline;
@@ -172,9 +174,7 @@ class OpenFoodFactsService {
     });
     final http.Response res;
     try {
-      res = await _client
-          .get(uri, headers: const {'Accept': 'application/json', 'User-Agent': 'FitTrack/2.0'})
-          .timeout(const Duration(seconds: 15));
+      res = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 15));
     } catch (_) {
       throw FoodLookupException.offline;
     }
