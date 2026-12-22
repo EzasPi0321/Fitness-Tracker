@@ -168,13 +168,31 @@ class AppState extends ChangeNotifier {
   /// Bumped whenever food is logged, so the dashboard can celebrate the moment.
   final logPulse = ValueNotifier<int>(0);
 
+  /// The saved document as it was read, when it couldn't be opened. While this is set nothing
+  /// is saved, so the damaged data stays put until the user restores a backup or starts again.
+  String? damagedDocument;
+
+  /// The last save failed: what's on screen is only in memory (storage full or blocked).
+  bool saveFailed = false;
+
+  /// The current day. The app moves it on at midnight and when it comes back to the front, so
+  /// a screen left open overnight doesn't keep logging to yesterday.
+  final today = ValueNotifier<DateTime>(startOfDay(DateTime.now()));
+
+  void checkDay() => today.value = startOfDay(DateTime.now());
+
   Future<void> load({bool seedSampleIfEmpty = false}) async {
     final raw = await _store.read();
-    if (raw != null) {
+    if (raw != null && raw.trim().isNotEmpty) {
       try {
         _fromJson((jsonDecode(raw) as Map).cast<String, dynamic>());
       } catch (_) {
-        // A damaged document shouldn't brick the app; start clean.
+        // Don't start clean over the top of it: hold on to it and ask.
+        _clearAll();
+        damagedDocument = raw;
+        loaded = true;
+        notifyListeners();
+        return;
       }
     }
     // The live apps (phone, Windows) never carry example data; only the web preview does.
@@ -187,6 +205,27 @@ class AppState extends ChangeNotifier {
     _weeklyReplan();
     unawaited(checkForUpdates());
     notifyListeners();
+  }
+
+  /// Leaves a damaged document behind, keeping a copy of it, and goes to onboarding.
+  Future<void> startAfterDamage() async {
+    if (!await _setDamagedAside()) return;
+    notifyListeners();
+  }
+
+  /// False when the copy couldn't be kept; the damaged document then stays where it is.
+  Future<bool> _setDamagedAside() async {
+    final raw = damagedDocument;
+    if (raw == null) return true;
+    try {
+      await _store.keepDamaged(raw);
+    } catch (_) {
+      saveFailed = true;
+      notifyListeners();
+      return false;
+    }
+    damagedDocument = null;
+    return true;
   }
 
   // ---- Queries ----
@@ -257,8 +296,61 @@ class AppState extends ChangeNotifier {
     final p = profile;
     if (p == null) return;
     change(p);
+    if (p.customTargets) {
+      // Numbers typed in by hand are never replaced quietly: offer the new plan instead.
+      p.planWeightKg = trendWeight;
+      planOffer = p.isBodyValid && !_sameTargets(p.plan.targets, p.targets) ? p.plan.targets : null;
+    } else {
+      _plan(p);
+    }
+    _changed();
+  }
+
+  /// The plan the profile now works out to, waiting for a yes or no because the user has
+  /// their own targets.
+  Nutrients? planOffer;
+
+  static bool _sameTargets(Nutrients a, Nutrients b) =>
+      a.calories.round() == b.calories.round() &&
+      a.protein.round() == b.protein.round() &&
+      a.carbs.round() == b.carbs.round() &&
+      a.fat.round() == b.fat.round();
+
+  void acceptPlanOffer() {
+    final p = profile;
+    if (p == null) return;
     _plan(p);
     _changed();
+  }
+
+  void declinePlanOffer() {
+    planOffer = null;
+    _changed();
+  }
+
+  /// Back to the profile's own plan, water included. Returns what puts it all back.
+  VoidCallback resetToPlan() {
+    final p = profile;
+    if (p == null) return () {};
+    final (targets, custom, water, planKg, planAt) = (
+      p.targets,
+      p.customTargets,
+      waterGoalOverride,
+      p.planWeightKg,
+      p.planUpdatedAt,
+    );
+    waterGoalOverride = null;
+    _plan(p);
+    _changed();
+    return () {
+      p
+        ..targets = targets
+        ..customTargets = custom
+        ..planWeightKg = planKg
+        ..planUpdatedAt = planAt;
+      waterGoalOverride = water;
+      _changed();
+    };
   }
 
   /// Sets the targets from the profile, planning the pace from today's trend weight.
@@ -266,6 +358,7 @@ class AppState extends ChangeNotifier {
     p.planWeightKg = trendWeight;
     p.planUpdatedAt = DateTime.now();
     p.customTargets = false;
+    planOffer = null;
     if (p.isBodyValid) p.targets = p.plan.targets;
   }
 
@@ -514,9 +607,31 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  void deleteCustomFood(String id) {
-    customFoods.removeWhere((f) => f.id == id);
+  CustomFood? deleteCustomFood(String id) {
+    final i = customFoods.indexWhere((f) => f.id == id);
+    if (i < 0) return null;
+    final removed = customFoods.removeAt(i);
     _changed();
+    return removed;
+  }
+
+  void restoreCustomFood(CustomFood f) {
+    if (customFoods.any((x) => x.id == f.id)) return;
+    customFoods.add(f);
+    _changed();
+  }
+
+  // ---- Logging again ----
+
+  /// The last few different foods, for one-tap logging: those eaten at [meal] first, then
+  /// anything else recent.
+  List<FoodEntry> recentFoods(MealType meal, {int limit = 5}) {
+    final byRecent = [...entries]..sort((a, b) => b.consumedAt.compareTo(a.consumedAt));
+    final seen = <String>{};
+    return [
+      for (final e in [...byRecent.where((e) => e.meal == meal), ...byRecent.where((e) => e.meal != meal)])
+        if (seen.add('${e.name.toLowerCase()}|${e.brand?.toLowerCase() ?? ''}')) e,
+    ].take(limit).toList();
   }
 
   // ---- Water ----
@@ -678,17 +793,26 @@ class AppState extends ChangeNotifier {
   }
 
   /// Logs a session, or replaces [replaceId] when editing one.
-  void logGym(TrainingType type, DateTime at, {int? minutes, String note = '', String? replaceId}) {
+  GymSession logGym(TrainingType type, DateTime at, {int? minutes, String note = '', String? replaceId}) {
     if (replaceId != null) gym.removeWhere((g) => g.id == replaceId);
-    gym.add(
-      GymSession(
-        id: newId(),
-        at: at,
-        type: type,
-        minutes: (minutes != null && minutes > 0) ? minutes.clamp(1, 600) : null,
-        note: note.trim(),
-      ),
+    final session = GymSession(
+      // An edit keeps its id, so an Undo or a length chip still finds the session.
+      id: replaceId ?? newId(),
+      at: at,
+      type: type,
+      minutes: (minutes != null && minutes > 0) ? minutes.clamp(1, 600) : null,
+      note: note.trim(),
     );
+    gym.add(session);
+    _changed();
+    return session;
+  }
+
+  /// Workouts to aim for each week; null when no target is set.
+  int? gymGoal;
+
+  void setGymGoal(int? perWeek) {
+    gymGoal = (perWeek == null || perWeek <= 0) ? null : perWeek.clamp(1, 14);
     _changed();
   }
 
@@ -757,6 +881,55 @@ class AppState extends ChangeNotifier {
     _weeklyReplan();
     _changed();
     if (_syncHealth) await health.saveWeight(kilograms, date);
+  }
+
+  /// Weigh-ins FitTrack accepts, in kg. Anything outside is a slip of the finger.
+  static const minWeightKg = 30.0, maxWeightKg = 350.0;
+
+  /// About what a weigh-in at [at] should read, from the trend of the others ([excluding] the
+  /// one being edited), to catch a slip before it's saved.
+  double? expectedWeight(DateTime at, {String? excluding}) {
+    final others = [
+      for (final w in weights)
+        if (w.id != excluding) (w.date, w.kilograms),
+    ];
+    if (others.isEmpty) return profile?.weightKg;
+    return weightTrend(others).reduce((a, b) => a.$1.difference(at).abs() < b.$1.difference(at).abs() ? a : b).$2;
+  }
+
+  WeightEntry? removeWeight(String id) {
+    final i = weights.indexWhere((w) => w.id == id);
+    if (i < 0) return null;
+    final removed = weights.removeAt(i);
+    _afterWeightEdit(removed.date);
+    return removed;
+  }
+
+  void restoreWeight(WeightEntry w) {
+    if (weights.any((x) => x.id == w.id)) return;
+    weights.add(w);
+    _afterWeightEdit(w.date);
+  }
+
+  /// Corrects a weigh-in already logged.
+  void updateWeight(String id, {required double kilograms, required DateTime date}) {
+    final i = weights.indexWhere((w) => w.id == id);
+    if (i < 0) return;
+    final before = weights[i].date;
+    weights[i] = WeightEntry(id: id, date: date, kilograms: kilograms);
+    _afterWeightEdit(before.isBefore(date) ? before : date);
+  }
+
+  /// The trend moved under everything worked out from it. A plan paced since [since] used the
+  /// old number, so it's paced again.
+  void _afterWeightEdit(DateTime since) {
+    _syncWeightToTrend();
+    final p = profile;
+    final planned = p?.planUpdatedAt;
+    if (p != null && !p.customTargets && p.targetWeightKg != null && planned != null && planned.isAfter(since)) {
+      _plan(p);
+    }
+    _changed();
   }
 
   // ---- Body fat ----
@@ -840,6 +1013,9 @@ class AppState extends ChangeNotifier {
 
   void requestFoodSearch(DateTime day, DateTime at) =>
       foodSearchRequest.value = (day: DateTime(day.year, day.month, day.day), at: at);
+
+  /// Bumped to bring Today to the front, e.g. once food picked for one of its meals is logged.
+  final showToday = ValueNotifier<int>(0);
 
   /// Bumped when health data should be read again (connected, app reopened, pulled to refresh).
   final healthRefresh = ValueNotifier<int>(0);
@@ -955,12 +1131,29 @@ class AppState extends ChangeNotifier {
   // ---- Persistence ----
 
   Timer? _saveTimer;
+  bool _disposed = false;
 
   void _changed() {
     notifyListeners();
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 150), () => _store.write(jsonEncode(_toJson())));
+    _saveTimer = Timer(const Duration(milliseconds: 150), _save);
   }
+
+  /// Saves the document, and says so when it can't be.
+  Future<void> _save() async {
+    if (damagedDocument != null) return; // never write over data that might be recovered
+    var failed = false;
+    try {
+      await _store.write(jsonEncode(_toJson()));
+    } catch (_) {
+      failed = true;
+    }
+    if (_disposed || failed == saveFailed) return;
+    saveFailed = failed;
+    notifyListeners();
+  }
+
+  void _clearAll() => _fromJson(const {});
 
   /// Everything FitTrack holds, as a JSON file to keep or move to another device. API keys
   /// are not in it: they stay in the device's secure storage.
@@ -980,7 +1173,19 @@ class AppState extends ChangeNotifier {
     if (decoded is! Map || decoded['app'] != 'FitTrack' || decoded['v'] is! num) {
       throw const FormatException('That file isn’t a FitTrack backup.');
     }
-    _fromJson(decoded.cast<String, dynamic>());
+    // All or nothing: a backup that breaks halfway through leaves what was here as it was.
+    final before = snapshot();
+    try {
+      _fromJson(decoded.cast<String, dynamic>());
+    } catch (_) {
+      _fromJson((jsonDecode(before) as Map).cast<String, dynamic>());
+      throw const FormatException('That backup is damaged, so nothing was changed.');
+    }
+    if (!await _setDamagedAside()) {
+      _fromJson((jsonDecode(before) as Map).cast<String, dynamic>());
+      throw const FormatException('There’s no room to save it on this device. Nothing was changed.');
+    }
+    planOffer = null;
     lastBackupAt = DateTime.now(); // the file just restored is a backup of all of this
     if (isSample && !demoAllowed) _removeSampleData();
     if (!isSample) _syncWeightToTrend();
@@ -989,10 +1194,20 @@ class AppState extends ChangeNotifier {
     await flush();
   }
 
+  /// Everything as it is now, for [restoreSnapshot] to put back (the Undo after a restore).
+  String snapshot() => jsonEncode(_toJson());
+
+  Future<void> restoreSnapshot(String s) async {
+    _fromJson((jsonDecode(s) as Map).cast<String, dynamic>());
+    planOffer = null;
+    _changed();
+    await flush();
+  }
+
   /// Writes immediately (used by tests and on app pause).
   Future<void> flush() async {
     _saveTimer?.cancel();
-    await _store.write(jsonEncode(_toJson()));
+    await _save();
   }
 
   Map<String, dynamic> _toJson() => {
@@ -1021,6 +1236,7 @@ class AppState extends ChangeNotifier {
       'waterGoal': waterGoalOverride,
       'stepGoal': stepGoal,
       'sleepGoal': sleepGoalHours,
+      if (gymGoal != null) 'gymGoal': gymGoal,
       'aiBalance': aiBalanceUsd,
       'aiBalanceAt': aiBalanceAt?.millisecondsSinceEpoch,
       'lastUpdateCheck': _lastUpdateCheck?.millisecondsSinceEpoch,
@@ -1031,8 +1247,14 @@ class AppState extends ChangeNotifier {
   };
 
   void _fromJson(Map<String, dynamic> j) {
-    List<Map<String, dynamic>> list(String k) =>
-        (j[k] is List ? j[k] as List : const []).whereType<Map>().map((m) => m.cast<String, dynamic>()).toList();
+    // Not there is fine (older versions didn't have it). There but not a list is damage: reading
+    // it as empty would quietly lose a whole section.
+    List<Map<String, dynamic>> list(String k) {
+      final v = j[k];
+      if (v != null && v is! List) throw FormatException('$k is damaged');
+      return ((v as List?) ?? const []).whereType<Map>().map((m) => m.cast<String, dynamic>()).toList();
+    }
+
     loggedSteps.clear();
     if (j['steps'] is Map) {
       for (final e in (j['steps'] as Map).entries) {
@@ -1081,6 +1303,7 @@ class AppState extends ChangeNotifier {
     waterGoalOverride = (s['waterGoal'] as num?)?.toDouble();
     stepGoal = ((s['stepGoal'] as num?) ?? 10000).toInt();
     sleepGoalHours = ((s['sleepGoal'] as num?) ?? 8).toDouble().clamp(4, 12);
+    gymGoal = (s['gymGoal'] as num?)?.toInt();
     aiBalanceUsd = (s['aiBalance'] as num?)?.toDouble();
     final balAt = s['aiBalanceAt'] as num?;
     aiBalanceAt = balAt == null ? null : DateTime.fromMillisecondsSinceEpoch(balAt.toInt());
@@ -1110,7 +1333,10 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _saveTimer?.cancel();
+    today.dispose();
+    showToday.dispose();
     logPulse.dispose();
     healthRefresh.dispose();
     super.dispose();

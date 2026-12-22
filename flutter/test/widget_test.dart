@@ -44,7 +44,7 @@ void main() {
     expect(find.text('Breakfast'), findsOneWidget);
   }, variant: desktop);
 
-  testWidgets('sample data dashboard on a phone, then Progress and Settings', (tester) async {
+  testWidgets('sample data dashboard on a phone, then Progress and You', (tester) async {
     final s = await _state(sample: true);
     await _pump(tester, s, const Size(400, 860));
 
@@ -68,15 +68,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('/30'), findsWidgets); // days logged, and nights logged on the sleep chart
 
-    await tester.tap(find.text('Profile').last);
+    await tester.tap(find.text('You').last);
     await tester.pumpAndSettle();
     expect(find.text('Priya Nair'), findsWidgets); // the sample profile's name
     expect(find.text('PN'), findsOneWidget); // initials avatar
-    expect(find.text('Cut'), findsOneWidget);
-    await tester.tap(find.text('Cut'));
+    expect(find.text('Lose'), findsOneWidget);
+    await tester.tap(find.text('Lose'));
     await tester.pumpAndSettle();
     expect(s.profile!.goal.name, 'lose');
-    await tester.tap(find.text('Settings').last);
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     // No health store on a desktop: the Health section is left out rather than shown dead.
     await tester.scrollUntilVisible(find.text('Back up my data'), 300, scrollable: find.byType(Scrollable).last);
@@ -98,7 +98,7 @@ void main() {
     expect(find.text('Manual entry'), findsOneWidget);
     expect(find.text('Enter barcode'), findsOneWidget); // desktop/test: no camera
     expect(find.text('Photo estimate'), findsOneWidget);
-    expect(find.text('Voice entry'), findsOneWidget);
+    expect(find.text('Describe your meal'), findsOneWidget); // no microphone here
 
     // Tapping outside closes it.
     await tester.tapAt(const Offset(200, 40));

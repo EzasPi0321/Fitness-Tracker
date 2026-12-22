@@ -47,7 +47,7 @@ class ScoreBadge extends StatelessWidget {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
     final badge = Semantics(
-      label: 'Health score',
+      label: 'Food score',
       value: '$score out of 100, ${ScoreBand.of(score).label}',
       excludeSemantics: true,
       child: Row(
@@ -70,7 +70,13 @@ class ScoreBadge extends StatelessWidget {
       ),
     );
     if (onTap == null) return badge;
-    return Squishy(onTap: onTap, feel: PressFeel.subtle, hitSlop: 10, child: badge);
+    // Small to look at, finger-sized to tap.
+    return Squishy(
+      onTap: onTap,
+      feel: PressFeel.subtle,
+      hitSlop: 0,
+      child: SizedBox(width: 44, height: 44, child: Center(child: badge)),
+    );
   }
 }
 
@@ -127,7 +133,10 @@ Future<void> showScoreSheet(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(name, style: tt.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Semantics(
+              header: true,
+              child: Text(name, style: tt.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
             const SizedBox(height: S.md),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -259,7 +268,7 @@ class _FillDetailButtonState extends State<_FillDetailButton> {
         ),
         if (_error != null) ...[
           const SizedBox(height: S.sm),
-          Text(_error!, style: tt.bodySmall!.copyWith(color: t.over)),
+          Text(_error!, style: tt.bodySmall!.copyWith(color: t.overText)),
         ],
       ],
     );

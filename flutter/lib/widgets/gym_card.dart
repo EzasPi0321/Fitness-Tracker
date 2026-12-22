@@ -9,28 +9,46 @@ import '../models/gym.dart';
 import '../models/util.dart';
 import 'common.dart';
 
-/// Today's training. One tap on a type logs it; the pencil adds duration and a note.
-class GymCard extends StatelessWidget {
+/// Today's training. One tap on a type logs it, one more says how long; the pencil has the rest.
+class GymCard extends StatefulWidget {
   const GymCard({super.key, required this.day});
   final DateTime day;
 
   @override
+  State<GymCard> createState() => _GymCardState();
+}
+
+class _GymCardState extends State<GymCard> {
+  /// The session just logged with one tap, while its length is still being asked.
+  String? _askLength;
+
+  static const _lengths = [30, 45, 60, 90];
+
+  @override
+  void didUpdateWidget(GymCard old) {
+    super.didUpdateWidget(old);
+    if (old.day != widget.day) _askLength = null;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final day = widget.day;
     final state = AppScope.of(context);
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
     final sessions = state.gymOn(day);
+    final asking = sessions.where((s) => s.id == _askLength && s.minutes == null).firstOrNull;
     final isToday = sameDay(day, DateTime.now());
     // The week this day is in, Monday to Sunday: which days had training.
     final monday = weekStart(day);
-    final trainedDays = [for (var i = 0; i < 7; i++) state.gymOn(addDays(monday, i)).isNotEmpty];
+    final week = [for (var i = 0; i < 7; i++) state.gymOn(addDays(monday, i)).length];
 
     void quickLog(TrainingType type) {
       final now = DateTime.now();
       // A past day logs at a plain 6 PM; today logs now.
       final at = isToday ? now : DateTime(day.year, day.month, day.day, 18);
-      state.logGym(type, at);
-      final added = state.gymOn(day).lastWhere((g) => g.type == type);
+      final added = state.logGym(type, at);
+      setState(() => _askLength = added.id);
       showToast(context, '${type.label} logged', actionLabel: 'Undo', onAction: () => state.removeGym(added.id));
     }
 
@@ -41,23 +59,26 @@ class GymCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: t.inset,
-                  borderRadius: BorderRadius.circular(S.inner(S.radiusCard, S.xl) + 8),
+              // The week's dots need the room more than the icon does on the narrowest phones.
+              if (MediaQuery.sizeOf(context).width >= 360) ...[
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: t.inset,
+                    borderRadius: BorderRadius.circular(S.inner(S.radiusCard, S.xl) + 8),
+                  ),
+                  child: Center(
+                    child: FIcon(Symbols.fitness_center, size: 24, color: t.fg, weight: FontWeight.w600),
+                  ),
                 ),
-                child: Center(
-                  child: FIcon(Symbols.fitness_center, size: 24, color: t.fg, weight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(width: S.lg),
+                const SizedBox(width: S.lg),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Gym', style: tt.titleMedium),
+                    Text('Workouts', style: tt.titleMedium),
                     BlurSwitcher(
                       child: Align(
                         key: ValueKey(sessions.length),
@@ -67,7 +88,7 @@ class GymCard extends StatelessWidget {
                               ? (isToday ? 'Not trained yet today' : 'Rest day')
                               : sessions.length == 1
                               ? (isToday ? 'Trained today' : 'Trained')
-                              : '${sessions.length} sessions${isToday ? ' today' : ''}',
+                              : '${sessions.length} workouts${isToday ? ' today' : ''}',
                           style: tt.bodySmall,
                         ),
                       ),
@@ -75,7 +96,7 @@ class GymCard extends StatelessWidget {
                   ],
                 ),
               ),
-              _WeekDots(trained: trainedDays, selected: day.weekday - 1),
+              _WeekDots(perDay: week, goal: state.gymGoal, selected: day.weekday - 1),
             ],
           ),
           // The new row eases in, so the cards below slide down instead of jumping.
@@ -109,6 +130,31 @@ class GymCard extends StatelessWidget {
                     ],
                   ),
                 ],
+                if (asking != null) ...[
+                  const SizedBox(height: S.sm),
+                  Text('How long was it?', style: tt.labelMedium),
+                  const SizedBox(height: S.sm),
+                  Row(
+                    children: [
+                      for (final (i, m) in _lengths.indexed) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        Expanded(
+                          child: _Choice(
+                            label: '$m min',
+                            semanticLabel: '$m minutes',
+                            onTap: () => state.logGym(
+                              asking.type,
+                              asking.at,
+                              minutes: m,
+                              note: asking.note,
+                              replaceId: asking.id,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -119,7 +165,7 @@ class GymCard extends StatelessWidget {
               Expanded(child: Text(sessions.isEmpty ? 'What did you train?' : 'Add another', style: tt.labelMedium)),
               TextButton(
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(44, 36),
+                  minimumSize: const Size(44, 44),
                   padding: const EdgeInsets.only(left: 12),
                   alignment: Alignment.centerRight,
                   foregroundColor: t.muted,
@@ -137,7 +183,7 @@ class GymCard extends StatelessWidget {
               for (final (i, type) in TrainingType.values.indexed) ...[
                 if (i > 0) const SizedBox(width: 6),
                 Expanded(
-                  child: _TypeButton(type: type, onTap: () => quickLog(type)),
+                  child: _Choice(label: type.label, semanticLabel: 'Log ${type.label}', onTap: () => quickLog(type)),
                 ),
               ],
             ],
@@ -148,22 +194,25 @@ class GymCard extends StatelessWidget {
   }
 }
 
-class _TypeButton extends StatelessWidget {
-  const _TypeButton({required this.type, required this.onTap, this.selected = false, this.onTapOnly = true});
-  final TrainingType type;
+/// One of a row of equal buttons.
+class _Choice extends StatelessWidget {
+  const _Choice({required this.label, required this.semanticLabel, required this.onTap, this.selected});
+  final String label;
+  final String semanticLabel;
   final VoidCallback onTap;
 
-  /// In the sheet, one type is chosen; on the card every button is an action.
-  final bool selected;
-  final bool onTapOnly;
+  /// Null when every button is an action of its own; in the sheet, one type is the chosen one.
+  final bool? selected;
 
   @override
   Widget build(BuildContext context) {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
+    final selected = this.selected ?? false;
     return Squishy(
       onTap: onTap,
-      semanticLabel: onTapOnly ? 'Log ${type.label}' : type.label,
+      semanticLabel: semanticLabel,
+      selected: this.selected,
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.fast),
         height: 44,
@@ -179,8 +228,8 @@ class _TypeButton extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            type.label,
-            style: tt.labelLarge!.copyWith(color: selected || onTapOnly ? t.fg : t.muted),
+            label,
+            style: tt.labelLarge!.copyWith(color: selected || this.selected == null ? t.fg : t.muted),
             maxLines: 1,
           ),
         ),
@@ -212,6 +261,13 @@ class _GymSheet extends StatefulWidget {
 class _GymSheetState extends State<_GymSheet> {
   late TrainingType _type = widget.session?.type ?? TrainingType.push;
   late double? _minutes = widget.session?.minutes?.toDouble();
+
+  /// A past day starts at a plain 6 PM; today at now.
+  late DateTime _at =
+      widget.session?.at ??
+      (sameDay(widget.day, DateTime.now())
+          ? DateTime.now()
+          : DateTime(widget.day.year, widget.day.month, widget.day.day, 18));
   late final _note = TextEditingController(text: widget.session?.note ?? '');
 
   @override
@@ -223,12 +279,18 @@ class _GymSheetState extends State<_GymSheet> {
   void _save() {
     final state = AppScope.read(context);
     final s = widget.session;
-    final now = DateTime.now();
-    final at =
-        s?.at ?? (sameDay(widget.day, now) ? now : DateTime(widget.day.year, widget.day.month, widget.day.day, 18));
-    state.logGym(_type, at, minutes: _minutes?.round(), note: _note.text, replaceId: s?.id);
+    final saved = state.logGym(_type, _at, minutes: _minutes?.round(), note: _note.text, replaceId: s?.id);
     Navigator.pop(context);
-    showToast(context, s == null ? '${_type.label} logged' : 'Workout updated');
+    s == null
+        ? showToast(context, '${_type.label} logged', actionLabel: 'Undo', onAction: () => state.removeGym(saved.id))
+        : showToast(context, 'Workout updated');
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_at));
+    if (picked != null && mounted) {
+      setState(() => _at = DateTime(_at.year, _at.month, _at.day, picked.hour, picked.minute));
+    }
   }
 
   void _delete() {
@@ -254,7 +316,7 @@ class _GymSheetState extends State<_GymSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.session == null ? 'Log workout' : 'Edit workout', style: tt.headlineSmall),
+            ScreenTitle(widget.session == null ? 'Log workout' : 'Edit workout', style: tt.headlineSmall),
             const SizedBox(height: S.xs),
             Text(isToday ? 'Today' : DateFormat('EEEE d MMMM').format(widget.day), style: tt.bodyMedium),
             const SizedBox(height: S.lg),
@@ -263,10 +325,10 @@ class _GymSheetState extends State<_GymSheet> {
                 for (final (i, type) in TrainingType.values.indexed) ...[
                   if (i > 0) const SizedBox(width: 6),
                   Expanded(
-                    child: _TypeButton(
-                      type: type,
+                    child: _Choice(
+                      label: type.label,
+                      semanticLabel: type.label,
                       selected: _type == type,
-                      onTapOnly: false,
                       onTap: () => setState(() => _type = type),
                     ),
                   ),
@@ -285,9 +347,15 @@ class _GymSheetState extends State<_GymSheet> {
             FGroup(
               children: [
                 FRow(
+                  label: 'Time',
+                  onTap: _pickTime,
+                  trailing: Text(clockTime(_at), style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+                ),
+                FRow(
                   label: 'Duration',
                   sub: 'Optional',
                   trailing: NumberInput(
+                    label: 'Duration',
                     value: _minutes,
                     unit: 'min',
                     maxDigits: 0,
@@ -306,7 +374,7 @@ class _GymSheetState extends State<_GymSheet> {
                           ? 'e.g. Basketball'
                           : _type == TrainingType.cardio
                           ? 'e.g. 5 km run'
-                          : 'e.g. New bench PR',
+                          : 'How did it go?',
                     ),
                     onSubmitted: (_) => _save(),
                   ),
@@ -319,7 +387,7 @@ class _GymSheetState extends State<_GymSheet> {
               const SizedBox(height: S.sm),
               TextButton(
                 onPressed: _delete,
-                child: Text('Remove this workout', style: TextStyle(color: t.over)),
+                child: Text('Remove this workout', style: TextStyle(color: t.overText)),
               ),
             ],
           ],
@@ -332,8 +400,13 @@ class _GymSheetState extends State<_GymSheet> {
 /// Monday to Sunday of the shown day's week: a filled dot for each day with training, the
 /// shown day ringed. It starts empty each Monday, so the weekly reset is visible.
 class _WeekDots extends StatelessWidget {
-  const _WeekDots({required this.trained, required this.selected});
-  final List<bool> trained;
+  const _WeekDots({required this.perDay, required this.selected, this.goal});
+
+  /// Workouts on each day.
+  final List<int> perDay;
+
+  /// Workouts wanted in a week, when one is set.
+  final int? goal;
 
   /// 0 = Monday.
   final int selected;
@@ -345,11 +418,14 @@ class _WeekDots extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
+    final trained = [for (final n in perDay) n > 0];
     final days = trained.where((d) => d).length;
+    final total = perDay.fold<int>(0, (a, n) => a + n);
+    final line = goal == null ? '$days ${days == 1 ? 'day' : 'days'} this week' : '$total of $goal this week';
     return Semantics(
       label: 'This week',
       value:
-          '$days of 7 days trained'
+          '${goal == null ? '' : '$total of $goal workouts, '}$days of 7 days trained'
           '${days == 0 ? '' : ': ${[for (var i = 0; i < 7; i++)
                   if (trained[i]) _names[i]].join(', ')}'}',
       excludeSemantics: true,
@@ -388,7 +464,7 @@ class _WeekDots extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text('$days ${days == 1 ? 'day' : 'days'} this week', style: tt.labelSmall!.copyWith(fontFeatures: tabular)),
+          Text(line, style: tt.labelSmall!.copyWith(fontFeatures: tabular)),
         ],
       ),
     );

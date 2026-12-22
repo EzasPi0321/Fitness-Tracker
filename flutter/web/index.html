@@ -16,7 +16,28 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
   <title>FitTrack</title>
+  <script>
+    // The app calls this with its theme's colours (lib/design/page_colors.dart), so light mode
+    // isn't framed in black: the browser's bar, and the strip by the home indicator.
+    (function () {
+      var KEY = 'fittrack.page';
+      window.fittrackPageColors = function (dark, bg) {
+        var s = document.documentElement.style;
+        s.setProperty('--bg', bg);
+        s.setProperty('--ring', dark ? '#ffffff' : '#111111');
+        s.setProperty('--track', dark ? 'rgb(255 255 255 / 0.14)' : 'rgb(0 0 0 / 0.12)');
+        s.colorScheme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').content = bg;
+        try { localStorage.setItem(KEY, (dark ? 'd' : 'l') + bg); } catch (e) {}
+      };
+      try {
+        var v = localStorage.getItem(KEY);
+        if (v && /^[dl]#[0-9a-f]{6}$/.test(v)) window.fittrackPageColors(v[0] === 'd', v.slice(1));
+      } catch (e) {}
+    })();
+  </script>
   <style>
+    /* Dark until the app says otherwise; the script below remembers the last theme. */
     :root { --bg: #000000; --ring: #ffffff; --track: rgb(255 255 255 / 0.14); color-scheme: dark; }
     /* 100dvh, not 100vh: Safari's toolbar makes 100vh taller than the visible page. */
     html, body { margin: 0; height: 100dvh; background: var(--bg); overflow: hidden; }

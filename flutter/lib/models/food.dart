@@ -136,6 +136,26 @@ class FoodEntry {
     return '$amount × $unit'; // e.g. "2 × 1 cup (240 ml)"
   }
 
+  /// The same food and portion, eaten again.
+  FoodEntry again({required String id, required MealType meal, required DateTime at}) => FoodEntry(
+    id: id,
+    name: name,
+    brand: brand,
+    barcode: barcode,
+    meal: meal,
+    source: source,
+    consumedAt: at,
+    quantity: quantity,
+    unit: unit,
+    grams: grams,
+    nutrients: nutrients,
+    trust: trust,
+    detailChecked: detailChecked,
+    fruitVeg: fruitVeg,
+    kind: kind,
+    components: components,
+  );
+
   /// Linearly rescales nutrition (and grams) to a new portion quantity.
   void rescale(double newQuantity) {
     if (quantity <= 0 || newQuantity <= 0 || newQuantity == quantity) return;

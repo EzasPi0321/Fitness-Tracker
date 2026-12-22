@@ -78,12 +78,30 @@ class SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 0, 4, S.sm),
       child: Row(
         children: [
-          Expanded(child: Text(text, style: Theme.of(context).textTheme.labelMedium)),
+          Expanded(
+            child: Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.labelMedium)),
+          ),
           ?trailing,
         ],
       ),
     );
   }
+}
+
+/// "P 12  C 30  F 5", the one way macros are written on a line.
+String macroLine(Nutrients n) => [for (final m in Macro.values) '${m.short} ${whole(n.of(m))}'].join('  ');
+
+/// A screen or sheet title. Screen readers jump between these.
+class ScreenTitle extends StatelessWidget {
+  const ScreenTitle(this.text, {super.key, this.style});
+  final String text;
+
+  /// Defaults to the size of a screen's title.
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(header: true, child: Text(text, style: style ?? Theme.of(context).textTheme.headlineMedium));
 }
 
 /// "P 12  C 30  F 5" with each letter in its macro colour.
@@ -106,7 +124,7 @@ class MacroInline extends StatelessWidget {
             for (final m in Macro.values) ...[
               TextSpan(
                 text: m.short,
-                style: TextStyle(color: t.macro(m), fontWeight: FontWeight.w600),
+                style: TextStyle(color: t.macroText(m), fontWeight: FontWeight.w600),
               ),
               TextSpan(text: ' ${whole(n.of(m))}${m == Macro.fat ? '' : '   '}'),
             ],
@@ -197,6 +215,10 @@ class FGroup extends StatelessWidget {
 
 /// Postel's law in a text field: takes "6,3", "1 1/2" or "150 kcal", hands back a clean number,
 /// and rewrites the field tidily when focus leaves.
+///
+/// Focusing it selects what's there, so typing replaces the old number instead of joining it.
+/// With [min] and [max] set, only numbers in that range are handed back; leaving the field on
+/// anything else says what the range is and puts the last good number back.
 class NumberInput extends StatefulWidget {
   const NumberInput({
     super.key,
@@ -206,7 +228,10 @@ class NumberInput extends StatefulWidget {
     this.hint = '0',
     this.width = 110,
     this.maxDigits = 1,
-    this.label,
+    required this.label,
+    this.min,
+    this.max,
+    this.emptyAllowed = true,
   });
 
   final double? value;
@@ -215,7 +240,15 @@ class NumberInput extends StatefulWidget {
   final String hint;
   final double width;
   final int maxDigits;
-  final String? label;
+
+  /// What the number is, for screen readers: the visible label sits beside the field, not in it.
+  final String label;
+
+  final double? min;
+  final double? max;
+
+  /// False for a number that must always have a value: clearing the field restores it.
+  final bool emptyAllowed;
 
   @override
   State<NumberInput> createState() => _NumberInputState();
@@ -224,6 +257,42 @@ class NumberInput extends StatefulWidget {
 class _NumberInputState extends State<NumberInput> {
   late final _ctl = TextEditingController(text: _fmt(widget.value));
   final _focus = FocusNode();
+
+  /// The value when editing began, to go back to.
+  double? _start;
+  String? _error;
+
+  bool _inRange(double v) => (widget.min == null || v >= widget.min!) && (widget.max == null || v <= widget.max!);
+
+  void _typed(String s) {
+    final v = parseLenientNumber(s);
+    if (_error != null) setState(() => _error = null);
+    if (v == null) {
+      if (widget.emptyAllowed) widget.onChanged(null);
+    } else if (_inRange(v)) {
+      widget.onChanged(v);
+    }
+  }
+
+  void _left() {
+    final v = parseLenientNumber(_ctl.text);
+    if (v == null ? !widget.emptyAllowed : !_inRange(v)) {
+      _ctl.text = _fmt(_start);
+      // Digits on the way to the bad number may have been in range ("350" in "3505").
+      if (_start != null && widget.value != _start) widget.onChanged(_start);
+      if (v != null) setState(() => _error = _rangeText());
+      return;
+    }
+    final clean = _fmt(v);
+    if (clean != _ctl.text) _ctl.text = clean;
+  }
+
+  String _rangeText() {
+    final unit = widget.unit == null ? '' : ' ${widget.unit}';
+    final (lo, hi) = (widget.min, widget.max);
+    if (lo != null && hi != null) return '${_fmt(lo)}–${_fmt(hi)}$unit';
+    return lo != null ? '${_fmt(lo)}$unit or more' : '${_fmt(hi)}$unit or less';
+  }
 
   // Grouped like every other number in the app ("10,000", "2,250"); the lenient parser reads
   // the comma back as a thousands separator.
@@ -235,9 +304,16 @@ class _NumberInputState extends State<NumberInput> {
   void initState() {
     super.initState();
     _focus.addListener(() {
-      if (!_focus.hasFocus) {
-        final clean = _fmt(parseLenientNumber(_ctl.text));
-        if (clean != _ctl.text) _ctl.text = clean;
+      if (_focus.hasFocus) {
+        _start = widget.value;
+        // After the frame: the tap that focused it also places a cursor, which would undo this.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _focus.hasFocus) {
+            _ctl.selection = TextSelection(baseOffset: 0, extentOffset: _ctl.text.length);
+          }
+        });
+      } else {
+        _left();
       }
     });
   }
@@ -260,20 +336,27 @@ class _NumberInputState extends State<NumberInput> {
     final t = FT.of(context);
     return SizedBox(
       width: widget.width,
-      child: TextField(
-        controller: _ctl,
-        focusNode: _focus,
-        textAlign: TextAlign.right,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\t]'))],
-        style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontFeatures: tabular),
-        decoration: InputDecoration(
-          hintText: widget.hint,
-          suffixText: widget.unit,
-          suffixStyle: TextStyle(color: t.muted),
-          semanticCounterText: widget.label,
+      child: Semantics(
+        label: widget.unit == null ? widget.label : '${widget.label}, ${widget.unit}',
+        child: TextField(
+          controller: _ctl,
+          focusNode: _focus,
+          textAlign: TextAlign.right,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\t]'))],
+          style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontFeatures: tabular),
+          decoration: InputDecoration(
+            // Kept off the unit beside it ("– min", not "–min").
+            hintText: widget.unit == null || widget.hint.isEmpty ? widget.hint : '${widget.hint}\u00A0',
+            suffixText: widget.unit,
+            suffixStyle: TextStyle(color: t.muted),
+            // Keeps the unit on show while the field is empty.
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            errorText: _error,
+            errorMaxLines: 3,
+          ),
+          onChanged: _typed,
         ),
-        onChanged: (s) => widget.onChanged(parseLenientNumber(s)),
       ),
     );
   }
@@ -295,7 +378,7 @@ class Stepper2 extends StatelessWidget {
       semanticLabel: label,
       child: SizedBox(
         width: 44,
-        height: 40,
+        height: 44,
         child: Center(
           child: FIcon(i, size: 20, color: f == null ? t.muted.withValues(alpha: 0.4) : t.fg, weight: FontWeight.w600),
         ),
@@ -324,6 +407,7 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = FT.of(context).textOf(color);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(6)),
@@ -337,28 +421,34 @@ class StatusPill extends StatelessWidget {
                 alignment: PlaceholderAlignment.middle,
                 child: Padding(
                   padding: const EdgeInsets.only(right: 4),
-                  child: FIcon(icon!, size: 14, color: color, weight: FontWeight.w600),
+                  child: FIcon(icon!, size: 14, color: ink, weight: FontWeight.w600),
                 ),
               ),
             TextSpan(text: text),
           ],
         ),
-        style: Theme.of(context).textTheme.labelMedium!.copyWith(color: color),
+        style: Theme.of(context).textTheme.labelMedium!.copyWith(color: ink),
       ),
     );
   }
 }
 
+/// How long a message stays: long enough to read, and with a button on it, long enough to
+/// reach. A screen reader user gets it until they dismiss it.
+({Duration duration, bool persist}) toastTiming(BuildContext context, {required bool hasAction}) => (
+  duration: hasAction ? const Duration(seconds: 8) : const Duration(milliseconds: 2500),
+  persist: hasAction && (MediaQuery.maybeAccessibleNavigationOf(context) ?? false),
+);
+
 void showToast(BuildContext context, String text, {String? actionLabel, VoidCallback? onAction}) {
   final m = ScaffoldMessenger.of(context);
+  final timing = toastTiming(context, hasAction: actionLabel != null);
   m.hideCurrentSnackBar();
   m.showSnackBar(
     SnackBar(
       content: Text(text),
-      // Gone on its own: 2.5 s to read, 3 s when there's an Undo to reach for. Flutter keeps
-      // snack bars with an action open until dismissed unless told otherwise.
-      duration: Duration(milliseconds: actionLabel == null ? 2500 : 3000),
-      persist: false,
+      duration: timing.duration,
+      persist: timing.persist,
       action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
     ),
   );

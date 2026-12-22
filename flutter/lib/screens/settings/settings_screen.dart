@@ -3,8 +3,6 @@ import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../data/app_state.dart';
-import '../../design/motion.dart';
-import '../../design/smooth_scroll.dart';
 import '../../design/tokens.dart';
 import '../../models/ai_usage.dart';
 import '../../models/nutrients.dart';
@@ -14,19 +12,20 @@ import '../../services/ai_vision.dart';
 import '../../services/label_ocr.dart';
 import '../../services/platform_caps.dart';
 import '../../services/updates.dart';
+import '../../widgets/api_key.dart';
 import '../../widgets/backup.dart';
 import '../../widgets/update_banner.dart';
 import '../../widgets/common.dart';
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+/// The app's own settings: the second half of the You tab.
+class SettingsBody extends StatelessWidget {
+  const SettingsBody({super.key});
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final tt = Theme.of(context).textTheme;
     final width = MediaQuery.sizeOf(context).width;
-    final gutter = width >= 840 ? S.xxl : S.lg;
     final twoCol = width >= 1000;
 
     final left = [const _UnitsSection(), const SizedBox(height: S.xl), const _DataSection()];
@@ -50,55 +49,32 @@ class SettingsScreen extends StatelessWidget {
       ),
     ];
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: WithSmoothScroll(
-          builder: (c) => ListView(
-            controller: c,
-            padding: EdgeInsets.fromLTRB(gutter, S.lg, gutter, S.xxl),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.isSample) ...[
+          Text('Sample data is loaded. Changes here are saved but you can start fresh any time.', style: tt.bodySmall),
+          const SizedBox(height: S.xl),
+        ],
+        if (twoCol)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: twoCol ? 1100 : 640),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Settings', style: tt.headlineMedium),
-                      if (state.isSample) ...[
-                        const SizedBox(height: S.sm),
-                        Text(
-                          'Sample data is loaded. Changes here are saved but you can start fresh any time.',
-                          style: tt.bodySmall,
-                        ),
-                      ],
-                      const SizedBox(height: S.xl),
-                      if (twoCol)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: left),
-                            ),
-                            const SizedBox(width: S.xl),
-                            Expanded(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: right),
-                            ),
-                          ],
-                        )
-                      else ...[
-                        ...left,
-                        const SizedBox(height: S.xl),
-                        ...right,
-                      ],
-                    ],
-                  ),
-                ),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: left),
+              ),
+              const SizedBox(width: S.xl),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: right),
               ),
             ],
-          ),
-        ),
-      ),
+          )
+        else ...[
+          ...left,
+          const SizedBox(height: S.xl),
+          ...right,
+        ],
+      ],
     );
   }
 }
@@ -119,7 +95,8 @@ class TargetsSection extends StatelessWidget {
     String rangeText(Macro m) {
       final r = ranges[m]!;
       final v = tg.of(m);
-      final where = v < r.low ? ' · below range' : (v > r.high ? ' · above range' : '');
+      // Grams are rounded, so the app's own plan can land a gram outside: not worth a warning.
+      final where = v < r.low - 2 ? ' · below range' : (v > r.high + 2 ? ' · above range' : '');
       return 'Range ${whole(r.low)}–${whole(r.high)} g$where';
     }
 
@@ -141,7 +118,9 @@ class TargetsSection extends StatelessWidget {
     );
     final neutral = t.fg.withValues(alpha: t.dark ? 0.86 : 0.78);
 
-    return FGroup(
+    final metric = state.profile?.usesMetric ?? true;
+    final custom = state.profile?.customTargets ?? false;
+    final group = FGroup(
       label: 'Daily targets',
       footer: diff.abs() > 50
           ? StatusPill(
@@ -160,6 +139,10 @@ class TargetsSection extends StatelessWidget {
           label: Energy.fieldName,
           trailing: NumberInput(
             key: ValueKey(Energy.unit),
+            label: '${Energy.fieldName} target',
+            min: Energy.toDisplay(800).roundToDouble(),
+            max: Energy.toDisplay(10000).roundToDouble(),
+            emptyAllowed: false,
             value: Energy.toDisplay(tg.calories).roundToDouble(),
             unit: Energy.label,
             maxDigits: 0,
@@ -176,6 +159,10 @@ class TargetsSection extends StatelessWidget {
             label: m.title,
             sub: rangeText(m),
             trailing: NumberInput(
+              label: '${m.title} target',
+              min: 0,
+              max: 1000,
+              emptyAllowed: false,
               value: tg.of(m),
               unit: 'g',
               maxDigits: 0,
@@ -196,14 +183,18 @@ class TargetsSection extends StatelessWidget {
           label: 'Water',
           sub: state.waterGoalOverride == null ? 'From your weight (35 ml per kg)' : 'Your own goal',
           trailing: NumberInput(
-            key: ValueKey('water${state.profile?.usesMetric}${state.waterGoalOverride == null}'),
-            value: Volume.toDisplay(state.waterGoal, metric: state.profile?.usesMetric ?? true).roundToDouble(),
-            unit: Volume.unit(metric: state.profile?.usesMetric ?? true),
+            key: ValueKey('water$metric${state.waterGoalOverride == null}'),
+            label: 'Water target',
+            min: Volume.toDisplay(500, metric: metric).roundToDouble(),
+            max: Volume.toDisplay(10000, metric: metric).roundToDouble(),
+            emptyAllowed: false,
+            value: Volume.toDisplay(state.waterGoal, metric: metric).roundToDouble(),
+            unit: Volume.unit(metric: metric),
             maxDigits: 0,
             width: 130,
             onChanged: (v) {
               if (v == null || v <= 0) return;
-              state.setWaterGoal(Volume.fromDisplay(v, metric: state.profile?.usesMetric ?? true));
+              state.setWaterGoal(Volume.fromDisplay(v, metric: metric));
             },
           ),
         ),
@@ -218,12 +209,16 @@ class TargetsSection extends StatelessWidget {
               ? 'From Apple Health or Samsung Health'
               : 'Typed in on the Today screen',
           trailing: NumberInput(
+            label: 'Steps target',
+            min: 500,
+            max: 100000,
+            emptyAllowed: false,
             value: state.stepGoal.toDouble(),
             unit: 'steps',
             maxDigits: 0,
             width: 140,
             onChanged: (v) {
-              if (v != null && v >= 500) state.setStepGoal(v.round());
+              if (v != null) state.setStepGoal(v.round());
             },
           ),
         ),
@@ -232,6 +227,10 @@ class TargetsSection extends StatelessWidget {
           label: 'Sleep',
           sub: 'Hours asleep each night (7–9 suits most adults)',
           trailing: NumberInput(
+            label: 'Sleep target',
+            min: 4,
+            max: 12,
+            emptyAllowed: false,
             value: state.sleepGoalHours,
             unit: 'h',
             maxDigits: 1,
@@ -242,17 +241,88 @@ class TargetsSection extends StatelessWidget {
           ),
         ),
         FRow(
+          leading: dot(neutral),
+          label: 'Workouts',
+          sub: 'Optional, each week',
+          trailing: NumberInput(
+            label: 'Workouts a week target',
+            value: state.gymGoal?.toDouble(),
+            unit: 'a week',
+            hint: '–',
+            min: 1,
+            max: 14,
+            maxDigits: 0,
+            width: 130,
+            onChanged: (v) => state.setGymGoal(v?.round()),
+          ),
+        ),
+        FRow(
           leading: const SizedBox(width: 10), // same left edge as the dotted rows above
           label: "Reset to my profile’s plan",
           sub: 'Undo manual changes to these numbers',
           trailing: FIcon(Symbols.restart_alt, color: t.muted),
           onTap: () {
-            state.setWaterGoal(null);
-            state.updateProfileAndPlan((_) {});
-            showToast(context, 'Targets reset to your plan');
+            final undo = state.resetToPlan();
+            showToast(context, 'Targets reset to your plan', actionLabel: 'Undo', onAction: undo);
           },
         ),
       ],
+    );
+    final offer = state.planOffer;
+    if (!custom || offer == null) return group;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _PlanOffer(offer: offer, current: tg),
+        const SizedBox(height: S.lg),
+        group,
+      ],
+    );
+  }
+}
+
+/// Your profile changed but your targets are your own: which numbers do you want now?
+class _PlanOffer extends StatelessWidget {
+  const _PlanOffer({required this.offer, required this.current});
+  final Nutrients offer;
+  final Nutrients current;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.read(context);
+    final tt = Theme.of(context).textTheme;
+    final sameEnergy = offer.calories.round() == current.calories.round();
+    return Semantics(
+      liveRegion: true,
+      child: FCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              sameEnergy ? 'Your plan’s macros changed' : 'Your plan changed to ${Energy.format(offer.calories)}',
+              style: tt.titleSmall,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Plan: ${macroLine(offer)}. Your own targets are still in use: '
+              '${Energy.format(current.calories)}, ${macroLine(current)}.',
+              style: tt.bodySmall!.copyWith(fontFeatures: tabular),
+            ),
+            const SizedBox(height: S.md),
+            Wrap(
+              spacing: S.sm,
+              runSpacing: S.sm,
+              children: [
+                FilledButton(onPressed: state.acceptPlanOffer, child: const Text('Use the new plan')),
+                TextButton(
+                  onPressed: state.declinePlanOffer,
+                  child: Text(sameEnergy ? 'Keep mine' : 'Keep ${Energy.format(current.calories)}'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -448,47 +518,14 @@ class _HealthStatusState extends State<_HealthStatus> {
   }
 }
 
-class _AISection extends StatefulWidget {
-  const _AISection();
-
-  @override
-  State<_AISection> createState() => _AISectionState();
-}
-
 /// Two choices only: which model, and the API key for it.
-class _AISectionState extends State<_AISection> {
-  final _key = TextEditingController();
-  bool _obscure = true;
-  bool _saved = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadKey();
-  }
-
-  Future<void> _loadKey() async {
-    final s = AppScope.read(context);
-    final k = await s.keys.read(s.visionProvider.keyName);
-    if (mounted) {
-      setState(() {
-        _key.text = k;
-        _saved = k.isNotEmpty;
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
+class _AISection extends StatelessWidget {
+  const _AISection();
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final t = FT.of(context);
-    final provider = state.visionProvider;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -513,48 +550,11 @@ class _AISectionState extends State<_AISection> {
               ),
           ],
           onChanged: (id) {
-            if (id == null) return;
-            state.setVisionModel(id);
-            _loadKey(); // each company's key is kept separately
+            if (id != null) state.setVisionModel(id);
           },
         ),
         const SizedBox(height: S.sm),
-        TextField(
-          controller: _key,
-          obscureText: _obscure,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: provider.keyLabel,
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                BlurSwitcher(
-                  child: _saved
-                      ? FIcon(Symbols.check, key: const ValueKey('saved'), color: t.good, weight: FontWeight.w600)
-                      : const SizedBox(key: ValueKey('idle'), width: 0),
-                ),
-                IconButton(
-                  tooltip: _obscure ? 'Show key' : 'Hide key',
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: BlurSwitcher(
-                    child: FIcon(
-                      _obscure ? Symbols.visibility : Symbols.visibility_off,
-                      key: ValueKey(_obscure),
-                      weight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          onChanged: (v) async {
-            // Postel: tolerate pasted whitespace and quotes around the key.
-            final clean = v.trim().replaceAll(RegExp(r'''^["']|["']$'''), '');
-            await state.keys.write(provider.keyName, clean);
-            if (mounted) setState(() => _saved = clean.isNotEmpty);
-          },
-        ),
+        const ApiKeyField(),
         Padding(
           padding: const EdgeInsets.fromLTRB(6, S.sm, 6, 0),
           child: Text(
@@ -726,7 +726,7 @@ class _AiUsageGroup extends StatelessWidget {
 
     Widget value(String text, {Color? color}) => Text(
       text,
-      style: tt.titleSmall!.copyWith(color: color, fontFeatures: tabular),
+      style: tt.titleSmall!.copyWith(color: color == null ? null : t.textOf(color), fontFeatures: tabular),
     );
 
     return FGroup(
@@ -759,9 +759,9 @@ class _AiUsageGroup extends StatelessWidget {
                 : 'Entered ${DateFormat('d MMM').format(state.aiBalanceAt!)}',
             trailing: NumberInput(
               key: ValueKey(state.aiBalanceAt),
+              label: 'Credit balance',
               value: state.aiBalanceUsd,
               unit: 'US\$',
-              hint: 'US\$',
               maxDigits: 2,
               width: 120,
               onChanged: (v) => state.setAiBalance(v),

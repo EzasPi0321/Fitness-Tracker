@@ -55,6 +55,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   int get _index => _steps.indexOf(_step);
 
+  /// Every step there could be, so the count is the same whatever goal is picked and progress
+  /// never goes backwards.
+  List<_Step> get _counted => [
+    if (widget.existing == null && PlatformCaps.hasHealthStore) _Step.health,
+    _Step.body,
+    _Step.activity,
+    _Step.goal,
+    _Step.target,
+    _Step.plan,
+  ];
+
   bool get _canContinue => _step != _Step.body || _draft.isBodyValid;
 
   void _go(int delta) {
@@ -81,7 +92,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ..targetDate = _draft.targetDate
           ..usesMetric = _draft.usesMetric
           ..name = _draft.name
-          ..targets = _draft.targets;
+          ..targets = _draft.targets
+          ..customTargets = false; // recalculating replaces numbers typed in by hand
       });
       Navigator.pop(context);
       showToast(context, 'New targets saved');
@@ -116,14 +128,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 if (showChrome)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(S.lg, S.lg, S.lg, 0),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: _index / (_steps.length - 1)),
-                      duration: Motion.of(context, Motion.slow),
-                      curve: Motion.standard,
-                      builder: (context, v, _) => ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(value: v, minHeight: 6, backgroundColor: t.inset),
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ExcludeSemantics(
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(end: (_counted.indexOf(_step) + 1) / _counted.length),
+                            duration: Motion.of(context, Motion.slow),
+                            curve: Motion.standard,
+                            builder: (context, v, _) => ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(value: v, minHeight: 6, backgroundColor: t.inset),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: S.sm),
+                        Text(
+                          'Step ${_counted.indexOf(_step) + 1} of ${_counted.length}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
                 Expanded(
@@ -150,8 +174,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     padding: const EdgeInsets.all(S.lg),
                     child: Row(
                       children: [
-                        if (_index > 0 && _steps[_index - 1] != _Step.welcome)
-                          TextButton(onPressed: () => _go(-1), child: const Text('Back')),
+                        if (_index > 0) TextButton(onPressed: () => _go(-1), child: const Text('Back')),
                         const SizedBox(width: S.md),
                         // Flexible, with the label shrinking to fit: large system text sizes
                         // otherwise push the button past the screen edge.
@@ -215,20 +238,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _Step.plan => _plan(context),
   };
 
-  /// Cut or gain: where to, and by when. Optional; without it the goal keeps its default pace.
+  /// Losing or gaining: where to, and by when. Optional; without it the goal keeps its default pace.
   Widget _target(BuildContext context) {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
     final plan = _draft.plan;
-    final lose = _draft.goal == WeightGoal.lose;
     return ListView(
       padding: const EdgeInsets.all(S.xl),
       children: [
-        Text(lose ? 'Where’s the cut taking you?' : 'Where’s the gain taking you?', style: tt.headlineMedium),
+        const ScreenTitle('What weight are you aiming for?'),
         const SizedBox(height: S.sm),
         Text(
           'Optional. With a target weight and a date, your daily goal is set to get there at a safe pace. '
-          'You can change both later in Profile.',
+          'You can change both later in You.',
           style: tt.bodyMedium!.copyWith(color: t.muted),
         ),
         const SizedBox(height: S.xl),
@@ -258,7 +280,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: S.xl),
         Rise(
           delay: const Duration(milliseconds: 60),
-          child: Text('Your ${Energy.word}, worked out from your body.', style: tt.displaySmall),
+          child: ScreenTitle('Your ${Energy.word}, worked out from your body.', style: tt.displaySmall),
         ),
         const SizedBox(height: S.xl),
         // The moment: the plan the app builds, set like the Nutrition Information panel on a packet.
@@ -311,7 +333,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       children: [
         FIcon(Symbols.favorite, size: 44, color: t.over, fill: true),
         const SizedBox(height: S.lg),
-        Text('Connect $name?', style: tt.headlineMedium),
+        ScreenTitle('Connect $name?'),
         const SizedBox(height: S.md),
         Text(
           'FitTrack can fill in your height and weight, add exercise to your budget, read your steps and sleep, '
@@ -351,8 +373,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: S.sm),
         Text(
           state.healthEnabled
-              ? 'You can change what’s shared later in Settings.'
-              : 'You can change this later in Settings. Tap Continue to skip.',
+              ? 'You can change what’s shared later in You › Settings.'
+              : 'You can change this later in You › Settings. Tap Continue to skip.',
           style: tt.bodySmall,
         ),
       ],
@@ -367,7 +389,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return ListView(
       padding: const EdgeInsets.all(S.xl),
       children: [
-        Text('About you', style: tt.headlineMedium),
+        const ScreenTitle('About you'),
         const SizedBox(height: S.sm),
         Text(
           'Used only to estimate how much energy you burn.',
@@ -401,11 +423,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         FGroup(
           footer: _draft.isBodyValid
               ? null
-              : const Text('Check the values: age 13–110, height 100–250 cm, weight 30–350 kg.'),
+              : Text(
+                  m
+                      ? 'Check the values: age 13–110, height 100–250 cm, weight 30–350 kg.'
+                      : 'Check the values: age 13–110, height 40–98 in, weight 67–771 lb.',
+                ),
           children: [
             FRow(
               label: 'Age',
               trailing: NumberInput(
+                label: 'Age',
                 value: _age?.toDouble(),
                 unit: 'yr',
                 maxDigits: 0,
@@ -422,6 +449,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               label: 'Height',
               trailing: NumberInput(
                 key: ValueKey('h$m'),
+                label: 'Height',
+                emptyAllowed: false,
                 value: (heightDisplay * (m ? 1 : 10)).round() / (m ? 1 : 10),
                 unit: m ? 'cm' : 'in',
                 maxDigits: m ? 0 : 1,
@@ -434,6 +463,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               label: 'Weight',
               trailing: NumberInput(
                 key: ValueKey('w$m'),
+                label: 'Weight',
+                emptyAllowed: false,
                 value: (weightDisplay * 10).round() / 10,
                 unit: m ? 'kg' : 'lb',
                 onChanged: (v) => setState(() {
@@ -461,13 +492,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return ListView(
       padding: const EdgeInsets.all(S.xl),
       children: [
-        Text(title, style: tt.headlineMedium),
+        ScreenTitle(title),
         const SizedBox(height: S.xl),
         for (final v in values) ...[
           Squishy(
             onTap: () => onPick(v),
             feel: PressFeel.subtle,
             hitSlop: 0,
+            selected: v == selected,
             child: AnimatedContainer(
               duration: Motion.of(context, Motion.fast),
               padding: const EdgeInsets.all(S.lg),
@@ -533,6 +565,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               onTap: () => setState(() => _draft.activity = a),
               feel: PressFeel.subtle,
               hitSlop: 0,
+              selected: a == _draft.activity,
               semanticLabel: '${a.title}, ${Energy.format(NutritionCalculator.tdee(bmr, a))} a day',
               child: AnimatedContainer(
                 duration: Motion.of(context, Motion.fast),
@@ -573,7 +606,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, S.sm),
             child: Text(
-              'Mifflin–St Jeor BMR (${Energy.format(bmr.floorToDouble())}) × activity factor. Tap a row to change your level.',
+              'Mifflin–St Jeor BMR (${Energy.format(bmr)}) × activity factor. Tap a row to change your level.',
               style: tt.bodySmall,
             ),
           ),
@@ -594,7 +627,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           CountUp(
             value: v,
             format: (x) => whole(Energy.toDisplay(x)),
-            style: tt.headlineSmall!.copyWith(fontFeatures: tabular, color: color),
+            style: tt.headlineSmall!.copyWith(fontFeatures: tabular, color: color == null ? null : t.textOf(color)),
           ),
         ],
       ),
@@ -602,7 +635,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return ListView(
       padding: const EdgeInsets.all(S.xl),
       children: [
-        Text('Your plan', style: tt.headlineMedium),
+        const ScreenTitle('Your plan'),
         const SizedBox(height: S.sm),
         Text('${_draft.goal.title} · ${_draft.activity.title}', style: tt.bodyMedium!.copyWith(color: t.muted)),
         const SizedBox(height: S.xl),
@@ -647,16 +680,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ],
           ),
         ),
-        const SizedBox(height: S.md),
         const SizedBox(height: S.lg),
         _tdeeTable(context),
         const SizedBox(height: S.md),
         Text(
-          'Your daily goal is your TDEE${_draft.goal == WeightGoal.maintain
-              ? ''
-              : _draft.goal == WeightGoal.lose
-              ? ' minus ${Energy.format(500)}'
-              : ' plus ${Energy.format(300)}'}. You can fine-tune any number later in Settings.',
+          '${goalLine(_draft, plan.targets.calories, plan.tdee)} You can change any of this later in You.',
           style: tt.bodySmall,
         ),
       ],

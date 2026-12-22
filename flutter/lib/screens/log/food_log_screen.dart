@@ -18,9 +18,10 @@ import '../../services/platform_caps.dart';
 import '../../widgets/score.dart';
 import '../../widgets/common.dart';
 import '../today/edit_entry_sheet.dart';
-import '../today/today_screen.dart' show DayCarousel;
+import '../today/today_screen.dart' show BackToToday, DayCarousel, DayPickerButton;
 import 'log_flows.dart';
 import 'product_sheet.dart';
+import 'voice_entry_screen.dart' show openVoiceEntry;
 
 /// The day as an hourly timeline: each hour has its own add button, foods sit at the time they
 /// were eaten, and a search bar at the bottom finds anything (My Foods, past meals, Open Food
@@ -47,9 +48,27 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   final _scroll = SmoothScrollController();
   ValueNotifier<({DateTime day, DateTime at})?>? _searchRequest;
 
+  /// The search was asked for by a meal on Today, so logging goes back there.
+  bool _fromToday = false;
+
+  ValueNotifier<DateTime>? _todayIs;
+  DateTime _today = startOfDay(DateTime.now());
+
+  /// Past midnight: move on with the day, unless an older one was being looked at.
+  void _onNewDay() {
+    final (old, now) = (_today, _todayIs!.value);
+    _today = now;
+    sameDay(_day, old) ? _select(now) : setState(() {});
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final today = AppScope.read(context).today;
+    if (today != _todayIs) {
+      _todayIs?.removeListener(_onNewDay);
+      _todayIs = today..addListener(_onNewDay);
+    }
     final r = AppScope.read(context).foodSearchRequest;
     if (r != _searchRequest) {
       _searchRequest?.removeListener(_onSearchRequest);
@@ -65,6 +84,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     setState(() {
       _day = req.day;
       _pendingAt = req.at;
+      _fromToday = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -83,6 +103,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   @override
   void dispose() {
     _searchRequest?.removeListener(_onSearchRequest);
+    _todayIs?.removeListener(_onNewDay);
     _search.dispose();
     _searchFocus.dispose();
     _scroll.dispose();
@@ -126,6 +147,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     final choice = await showModalBottomSheet<String>(
       context: context,
       useSafeArea: true,
+      isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 520),
       builder: (c) => _AddAtSheet(at: at),
     );
@@ -140,6 +162,8 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
             : await openBarcodeEntry(context, day: _day, at: at);
       case 'photo':
         await openSnapMeal(context, day: _day, at: at);
+      case 'voice':
+        await openVoiceEntry(context, day: _day, meal: MealType.suggested(at));
       case 'manual':
         await openManualEntry(context, day: _day, at: at);
     }
@@ -148,14 +172,16 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   void _closeSearch() {
     _search.clear();
     _searchFocus.unfocus();
-    setState(() => _pendingAt = null);
+    setState(() {
+      _pendingAt = null;
+      _fromToday = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final t = FT.of(context);
-    final tt = Theme.of(context).textTheme;
     final width = MediaQuery.sizeOf(context).width;
     final gutter = width >= 840 ? S.xxl : S.lg;
     final entries = state.entriesOn(_day);
@@ -195,15 +221,12 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
                                     child: Align(
                                       key: ValueKey(_day),
                                       alignment: Alignment.centerLeft,
-                                      child: Text(isToday ? 'Food log' : dayTitle(_day), style: tt.headlineMedium),
+                                      child: ScreenTitle(isToday ? 'Food log' : dayTitle(_day)),
                                     ),
                                   ),
                                 ),
-                                if (!isToday)
-                                  TextButton(
-                                    onPressed: () => _select(DateTime.now()),
-                                    child: const Text('Back to today'),
-                                  ),
+                                if (!isToday) BackToToday(onTap: () => _select(DateTime.now())),
+                                DayPickerButton(selected: _day, onSelect: _select),
                               ],
                             ),
                             const SizedBox(height: S.md),
@@ -281,9 +304,11 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
                   child: _SearchResults(
                     query: _search.text,
                     onPick: (p) async {
-                      final at = _pendingAt;
+                      final at = _pendingAt, back = _fromToday;
+                      final state = AppScope.read(context);
                       _closeSearch();
-                      await showProductSheet(context, p, day: _day, at: at);
+                      final logged = await showProductSheet(context, p, day: _day, at: at);
+                      if (logged && back) state.showToday.value++;
                     },
                   ),
                 ),
@@ -357,14 +382,14 @@ class _MacroBars extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: tt.labelSmall!.copyWith(color: color)),
+              Text(label, style: tt.labelSmall!.copyWith(color: t.textOf(color))),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
                   shown,
                   maxLines: 1,
-                  style: tt.labelMedium!.copyWith(color: over ? t.over : t.fg, fontFeatures: tabular),
+                  style: tt.labelMedium!.copyWith(color: over && energy ? t.overText : t.fg, fontFeatures: tabular),
                 ),
               ),
               const SizedBox(height: 6),
@@ -378,7 +403,8 @@ class _MacroBars extends StatelessWidget {
                     value: f.clamp(0, 1),
                     minHeight: 5,
                     backgroundColor: t.inset,
-                    color: over ? t.over : color,
+                    // Red is for calories; over a macro target isn't a warning.
+                    color: over && energy ? t.over : color,
                   ),
                 ),
               ),
@@ -615,7 +641,7 @@ class _HourBlock extends StatelessWidget {
                             : Padding(
                                 padding: const EdgeInsets.only(right: S.xs),
                                 child: Text(
-                                  '${Energy.format(total.calories)}  ·  ${whole(total.protein)}P ${whole(total.carbs)}C ${whole(total.fat)}F',
+                                  '${Energy.format(total.calories)}  ·  ${macroLine(total)}',
                                   textAlign: TextAlign.right,
                                   maxLines: 1,
                                   overflow: TextOverflow.fade,
@@ -653,7 +679,8 @@ class _LogCard extends StatelessWidget {
       Energy.format(n.calories),
       if (grams != null) '${whole(grams)} ${entry.unit == 'ml' ? 'ml' : 'g'}' else entry.portionDescription,
     ].join('  ·  ');
-    final macros = '${whole(n.protein)}P  ${whole(n.carbs)}C  ${whole(n.fat)}F';
+    // On the narrowest phones the food's name needs the room more than an icon does.
+    final narrow = MediaQuery.sizeOf(context).width < 360;
 
     return Material(
       color: t.surface,
@@ -684,19 +711,21 @@ class _LogCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: t.inset,
-                  // Nested radius: card radius minus its 12 px padding.
-                  borderRadius: BorderRadius.circular(S.inner(radius, S.md) + 4),
+              if (!narrow) ...[
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: t.inset,
+                    // Nested radius: card radius minus its 12 px padding.
+                    borderRadius: BorderRadius.circular(S.inner(radius, S.md) + 4),
+                  ),
+                  child: Center(
+                    child: FIcon(mealIcon(entry.meal), size: 20, color: t.fg, weight: FontWeight.w500),
+                  ),
                 ),
-                child: Center(
-                  child: FIcon(mealIcon(entry.meal), size: 20, color: t.fg, weight: FontWeight.w500),
-                ),
-              ),
-              const SizedBox(width: S.md),
+                const SizedBox(width: S.md),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -704,7 +733,7 @@ class _LogCard extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(entry.name, style: tt.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          child: Text(entry.name, style: tt.bodyLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
                         ),
                         if (entry.trust != null) ...[const SizedBox(width: 4), TrustTag(entry.trust!, compact: true)],
                       ],
@@ -715,34 +744,22 @@ class _LogCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            macros,
-                            style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (entry.healthScore case final score?) ...[
-                          const SizedBox(width: S.sm),
-                          ScoreBadge(
-                            score.score,
-                            size: 12,
-                            onTap: () => showScoreSheet(context, name: entry.name, score: score, entry: entry),
-                          ),
-                        ],
-                      ],
+                    Text(
+                      macroLine(n),
+                      style: tt.labelSmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Edit ${entry.name}',
-                onPressed: () => showEditEntrySheet(context, entry),
-                icon: FIcon(Symbols.edit, size: 18, color: t.muted, weight: FontWeight.w500),
-              ),
+              // The card itself opens the editor, like the rows on Today: no pencil needed.
+              if (entry.healthScore case final score?)
+                ScoreBadge(
+                  score.score,
+                  size: 12,
+                  onTap: () => showScoreSheet(context, name: entry.name, score: score, entry: entry),
+                ),
             ],
           ),
         ),
@@ -770,7 +787,7 @@ class _AddAtSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Add at ${clockTime(at)}', style: tt.headlineSmall),
+          ScreenTitle('Add at ${clockTime(at)}', style: tt.headlineSmall),
           const SizedBox(height: S.lg),
           FGroup(
             children: [
@@ -781,6 +798,9 @@ class _AddAtSheet extends StatelessWidget {
                 PlatformCaps.hasCamera ? 'Scan barcode' : 'Enter barcode',
               ),
               option('photo', Symbols.photo_camera, PlatformCaps.hasCamera ? 'Snap meal' : 'Photo estimate'),
+              PlatformCaps.isPhone
+                  ? option('voice', Symbols.mic, 'Voice entry')
+                  : option('voice', Symbols.chat, 'Describe your meal'),
               option('manual', Symbols.edit_note, 'Manual entry'),
             ],
           ),
@@ -918,7 +938,7 @@ class _SearchResultsState extends State<_SearchResults> {
     _schedule();
   }
 
-  void _schedule() {
+  void _schedule({Duration wait = const Duration(milliseconds: 450)}) {
     _debounce?.cancel();
     final q = widget.query.trim();
     if (q.length < 2) {
@@ -930,13 +950,18 @@ class _SearchResultsState extends State<_SearchResults> {
       return;
     }
     setState(() => _loading = true);
-    _debounce = Timer(const Duration(milliseconds: 450), () async {
+    _debounce = Timer(wait, () async {
       _lastQuery = q;
       try {
         final r = await _off.search(q);
         if (mounted && _lastQuery == q) {
           setState(() {
-            _online = r;
+            _online = [
+              // Word starts first; otherwise in the order Open Food Facts ranked them.
+              for (final weak in const [false, true])
+                for (final p in r)
+                  if ((matchRank('${p.name} ${p.brand ?? ''}', q.toLowerCase()) != 0) == weak) p,
+            ];
             _loading = false;
             _error = null;
           });
@@ -959,26 +984,27 @@ class _SearchResultsState extends State<_SearchResults> {
     super.dispose();
   }
 
-  /// My Foods and foods logged before that match what's typed, each once, most recent first.
-  /// Kept short so they sit in the results rather than crowding them.
+  /// My Foods and foods logged before that match what's typed, each once: words starting that
+  /// way, or failing that anywhere, most recent first. Kept short so they don't crowd the results.
   static const _maxRecent = 4;
-  List<FoodProduct> _local(AppState state, String q) {
-    final out = <FoodProduct>[];
+  List<(int, FoodProduct)> _local(AppState state, String q) {
+    if (q.isEmpty) return const [];
+    final out = <(int, FoodProduct)>[];
     final seen = <String>{};
-    if (q.isEmpty) return out;
-    bool match(String name, String? brand) =>
-        name.toLowerCase().contains(q) || (brand?.toLowerCase().contains(q) ?? false);
+    int? rank(String name, String? brand) => matchRank('$name ${brand ?? ''}', q);
     for (final f in state.customFoodsByRecent) {
-      if (out.length >= _maxRecent) return out;
-      if (match(f.name, f.brand) && seen.add(f.name.toLowerCase())) out.add(FoodProduct.fromCustomFood(f));
+      if (rank(f.name, f.brand) case final r? when seen.add(f.name.toLowerCase())) {
+        out.add((r, FoodProduct.fromCustomFood(f)));
+      }
     }
     final recent = [...state.entries]..sort((a, b) => b.consumedAt.compareTo(a.consumedAt));
     for (final e in recent) {
-      if (out.length >= _maxRecent) break;
-      if (!match(e.name, e.brand) || !seen.add(e.name.toLowerCase()) || e.quantity <= 0) continue;
+      final r = rank(e.name, e.brand);
+      if (r == null || e.quantity <= 0 || !seen.add(e.name.toLowerCase())) continue;
       final per = e.nutrients * (1 / e.quantity);
       final byAmount = e.unit == 'g' || e.unit == 'ml';
-      out.add(
+      out.add((
+        r,
         FoodProduct(
           barcode: e.barcode ?? 'recent-${e.id}',
           name: e.name,
@@ -991,9 +1017,11 @@ class _SearchResultsState extends State<_SearchResults> {
           trust: e.trust,
           liquid: e.unit == 'ml',
         ),
-      );
+      ));
     }
-    return out;
+    // Mid-word matches ("egg" in "Veggie") only when there's nothing better of yours.
+    final best = out.where((p) => p.$1 == 0);
+    return (best.isEmpty ? out : best).take(_maxRecent).toList();
   }
 
   @override
@@ -1002,24 +1030,32 @@ class _SearchResultsState extends State<_SearchResults> {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
     final q = widget.query.trim().toLowerCase();
-    final local = _local(state, q);
+    final ranked = _local(state, q);
+    final local = [for (final (_, p) in ranked) p];
     // Built-in everyday foods, minus any you've already got under the same name.
     final common = [
       for (final p in searchCommonFoods(q))
         if (!local.any((l) => l.name.toLowerCase() == p.name.toLowerCase())) p,
     ];
 
-    final children = <Widget>[
+    final yours = [
       if (local.isNotEmpty) ...[
         const SectionLabel('Recently added'),
         for (final p in local) _ResultRow(product: p, onTap: () => widget.onPick(p)),
         const SizedBox(height: S.md),
       ],
+    ];
+    // Yours come first, unless they only match mid-word: "egg" means eggs, not a veggie burrito.
+    final yoursFirst = common.isEmpty || ranked.any((r) => r.$1 == 0);
+
+    final children = <Widget>[
+      if (yoursFirst) ...yours,
       if (common.isNotEmpty) ...[
         const SectionLabel('Common foods'),
         for (final p in common) _ResultRow(product: p, onTap: () => widget.onPick(p)),
         const SizedBox(height: S.md),
       ],
+      if (!yoursFirst) ...yours,
       if (q.length >= 2) ...[
         const SectionLabel('Packaged foods · Open Food Facts'),
         if (_loading)
@@ -1027,7 +1063,18 @@ class _SearchResultsState extends State<_SearchResults> {
         else if (_error != null)
           Padding(
             padding: const EdgeInsets.all(S.md),
-            child: Text(_error!, style: tt.bodyMedium!.copyWith(color: t.muted)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(_error!, style: tt.bodyMedium!.copyWith(color: t.muted)),
+                ),
+                const SizedBox(width: S.sm),
+                OutlinedButton(
+                  onPressed: () => _schedule(wait: Duration.zero),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
           )
         else if (_online.isEmpty)
           Padding(

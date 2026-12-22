@@ -14,6 +14,7 @@ import '../../models/nutrients.dart';
 import '../../models/util.dart';
 import '../../services/ai_vision.dart';
 import '../../services/platform_caps.dart';
+import '../../widgets/api_key.dart';
 import '../../widgets/common.dart';
 import 'log_flows.dart';
 import 'snap_meal_screen.dart' show DetectedCard;
@@ -31,8 +32,14 @@ DateTime mealTime(DateTime day, MealType meal, {DateTime? now}) {
   return DateTime(day.year, day.month, day.day, h, m);
 }
 
-Future<void> openVoiceEntry(BuildContext context, {required DateTime day}) {
-  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => VoiceEntryScreen(day: startOfDay(day))));
+Future<void> openVoiceEntry(BuildContext context, {required DateTime day, MealType? meal}) async {
+  if (!await ensureApiKey(context, what: PlatformCaps.isPhone ? 'Voice entries' : 'Meal descriptions')) return;
+  if (!context.mounted) return;
+  await Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => VoiceEntryScreen(day: startOfDay(day), meal: meal),
+    ),
+  );
 }
 
 enum _Phase { speak, working, review }
@@ -41,8 +48,11 @@ enum _Phase { speak, working, review }
 /// and the AI splits it into meals and items to check before logging. The words appear as
 /// you speak and can be edited; typing works too.
 class VoiceEntryScreen extends StatefulWidget {
-  const VoiceEntryScreen({super.key, required this.day});
+  const VoiceEntryScreen({super.key, required this.day, this.meal});
   final DateTime day;
+
+  /// The meal it was opened from: where foods go when no meal is named.
+  final MealType? meal;
 
   @override
   State<VoiceEntryScreen> createState() => _VoiceEntryScreenState();
@@ -102,7 +112,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
         setState(
           () => _error =
               'Speech recognition isn’t available. Allow the microphone and speech recognition for FitTrack in '
-              'Settings, or type it instead.',
+              'your phone’s Settings, or type it instead.',
         );
         return;
       }
@@ -148,7 +158,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
     });
     final service = AIVisionService(provider: state.visionProvider, apiKey: key, model: state.visionModel);
     try {
-      final result = await service.analyzeSpokenMeals(said, now: DateTime.now());
+      final result = await service.analyzeSpokenMeals(said, now: DateTime.now(), meal: widget.meal);
       if (!mounted) return;
       setState(() {
         _usd = service.calls.isEmpty ? null : AiUsage.ofCalls('voice', service.calls).usd;
@@ -209,18 +219,18 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
     final host = nav.context;
     if (entries.isNotEmpty) {
       final logging = logAndCelebrate(host, entries);
-      if (waterMl > 0) await state.addWater(waterMl, now);
+      if (waterMl > 0) await state.addWater(waterMl, logTimestamp(widget.day));
       await logging;
     } else if (waterMl > 0) {
       showToast(host, 'Added ${Volume.format(waterMl, metric: state.profile?.usesMetric ?? true)} of water');
-      await state.addWater(waterMl, now);
+      await state.addWater(waterMl, logTimestamp(widget.day));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Voice entry')),
+      appBar: AppBar(title: Text(PlatformCaps.isPhone ? 'Voice entry' : 'Describe your meal')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 620),
@@ -247,11 +257,14 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
       key: const ValueKey('speak'),
       padding: const EdgeInsets.all(S.lg),
       children: [
-        Text('What did you eat?', style: tt.headlineSmall),
+        ScreenTitle('What did you eat?', style: tt.headlineSmall),
         const SizedBox(height: S.xs),
         Text(
-          'Say it the way you’d tell someone: “For breakfast I had two eggs on toast, lunch was a chicken '
-          'salad, and dinner was spaghetti bolognese.”',
+          widget.meal == null
+              ? '${canSpeak ? 'Say' : 'Write'} it the way you’d tell someone: “For breakfast I had two eggs on toast, '
+                    'lunch was a chicken salad, and dinner was spaghetti bolognese.”'
+              : '${canSpeak ? 'Say' : 'Write'} it the way you’d tell someone: “Two eggs on toast and a flat white.” '
+                    'It goes to ${widget.meal!.title.toLowerCase()} unless you name another meal.',
           style: tt.bodyMedium,
         ),
         const SizedBox(height: S.xl),
@@ -279,13 +292,17 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             labelText: canSpeak ? 'What you said' : 'What you ate',
-            hintText: canSpeak ? 'Your words appear here. You can edit them.' : 'For breakfast I had…',
+            hintText: canSpeak
+                ? 'Your words appear here. You can edit them.'
+                : widget.meal == null
+                ? 'For breakfast I had…'
+                : 'I had…',
             alignLabelWithHint: true,
           ),
         ),
         if (_error != null) ...[
           const SizedBox(height: S.md),
-          Text(_error!, style: tt.bodyMedium!.copyWith(color: t.over)),
+          Text(_error!, style: tt.bodyMedium!.copyWith(color: t.overText)),
         ],
         const SizedBox(height: S.xl),
         FilledButton(onPressed: hasText ? _analyze : null, child: const Text('Find the foods')),
@@ -316,7 +333,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
           child: ListView(
             padding: const EdgeInsets.all(S.lg),
             children: [
-              Text('${r.items.length} item${r.items.length == 1 ? '' : 's'} found', style: tt.headlineSmall),
+              ScreenTitle('${r.items.length} item${r.items.length == 1 ? '' : 's'} found', style: tt.headlineSmall),
               if (r.notes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),

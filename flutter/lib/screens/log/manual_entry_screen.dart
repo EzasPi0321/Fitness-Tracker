@@ -8,6 +8,7 @@ import '../../models/food.dart';
 import '../../models/nutrients.dart';
 import '../../models/util.dart';
 import '../../services/ai_vision.dart';
+import '../../services/platform_caps.dart';
 import '../../widgets/common.dart';
 import 'log_flows.dart';
 
@@ -240,6 +241,7 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                         FRow(
                           label: 'Serving weight',
                           trailing: NumberInput(
+                            label: 'Serving weight',
                             value: _servingGrams,
                             unit: 'g',
                             onChanged: (v) => setState(() => _servingGrams = v),
@@ -251,6 +253,7 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               NumberInput(
+                                label: 'Servings eaten',
                                 value: _servings,
                                 maxDigits: 2,
                                 width: 80,
@@ -272,11 +275,15 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                       label: 'Nutrition per serving',
                       footer: (_servings ?? 1) != 1 && _cal != null
                           ? Text('Total: ${Energy.format(total.calories)} for ${formatAmount(_servings ?? 0)} servings')
+                          // A phone's number pad can't type these anyway.
+                          : PlatformCaps.hasCamera
+                          ? null
                           : const Text('Typing "6,3" or "1 1/2" works too.'),
                       children: [
                         FRow(
                           label: Energy.fieldName,
                           trailing: NumberInput(
+                            label: Energy.fieldName,
                             value: _cal == null ? null : Energy.toDisplay(_cal!).roundToDouble(),
                             unit: Energy.label,
                             maxDigits: 0,
@@ -285,20 +292,36 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                         ),
                         FRow(
                           label: 'Protein',
-                          trailing: NumberInput(value: _p, unit: 'g', onChanged: (v) => setState(() => _p = v)),
+                          trailing: NumberInput(
+                            label: 'Protein',
+                            value: _p,
+                            unit: 'g',
+                            onChanged: (v) => setState(() => _p = v),
+                          ),
                         ),
                         FRow(
                           label: 'Carbs',
-                          trailing: NumberInput(value: _c, unit: 'g', onChanged: (v) => setState(() => _c = v)),
+                          trailing: NumberInput(
+                            label: 'Carbs',
+                            value: _c,
+                            unit: 'g',
+                            onChanged: (v) => setState(() => _c = v),
+                          ),
                         ),
                         FRow(
                           label: 'Fat',
-                          trailing: NumberInput(value: _f, unit: 'g', onChanged: (v) => setState(() => _f = v)),
+                          trailing: NumberInput(
+                            label: 'Fat',
+                            value: _f,
+                            unit: 'g',
+                            onChanged: (v) => setState(() => _f = v),
+                          ),
                         ),
                         FRow(
                           label: 'Fibre',
-                          sub: 'Optional · for the health score',
+                          sub: 'Optional · for the food score',
                           trailing: NumberInput(
+                            label: 'Fibre',
                             value: _fi,
                             unit: 'g',
                             hint: '–',
@@ -309,6 +332,7 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                           label: 'Sugars',
                           sub: 'Optional',
                           trailing: NumberInput(
+                            label: 'Sugars',
                             value: _su,
                             unit: 'g',
                             hint: '–',
@@ -428,12 +452,21 @@ class _MyFoodsScreenState extends State<MyFoodsScreen> {
                             key: ValueKey(f.id),
                             direction: DismissDirection.endToStart,
                             background: Container(
-                              decoration: BoxDecoration(color: t.over, borderRadius: BorderRadius.circular(18)),
+                              decoration: BoxDecoration(color: t.overText, borderRadius: BorderRadius.circular(18)),
                               alignment: Alignment.centerRight,
                               padding: const EdgeInsets.only(right: S.xl),
-                              child: const FIcon(Symbols.delete, color: Colors.white, weight: FontWeight.w600),
+                              child: FIcon(Symbols.delete, color: t.onAccent, weight: FontWeight.w600),
                             ),
-                            onDismissed: (_) => state.deleteCustomFood(f.id),
+                            onDismissed: (_) {
+                              final removed = state.deleteCustomFood(f.id);
+                              if (removed == null) return;
+                              showToast(
+                                context,
+                                'Deleted ${f.name} from My Foods',
+                                actionLabel: 'Undo',
+                                onAction: () => state.restoreCustomFood(removed),
+                              );
+                            },
                             child: FGroup(
                               children: [
                                 FRow(
