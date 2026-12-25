@@ -80,6 +80,18 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
 
   bool get _valid => _name.text.trim().isNotEmpty && (_cal ?? -1) >= 0 && (_servings ?? 0) > 0;
 
+  /// Everything that can be typed here, to tell whether going back would lose any of it.
+  Object get _typed => (_name.text, _brand.text, _serving.text, _servingGrams, _servings, (_cal, _p, _c, _f, _fi, _su));
+
+  /// What the form was filled in with: blank, a barcode, a label or a saved food.
+  late Object _filledIn;
+
+  @override
+  void initState() {
+    super.initState();
+    _filledIn = _typed;
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -105,6 +117,7 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
       _su = _nz(food.perServing.sugar);
       _saveToMyFoods = false;
       _formKey++;
+      _filledIn = _typed;
     });
   }
 
@@ -162,229 +175,235 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
       onChanged: (_) => setState(() {}),
     );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Manual entry')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, 120),
-            children: [
-              if (_label != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(S.md),
-                  decoration: BoxDecoration(
-                    color: t.inset,
-                    borderRadius: BorderRadius.circular(S.radiusControl),
-                    border: Border.all(color: t.border),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FIcon(Symbols.document_scanner, color: t.fg, weight: FontWeight.w500),
-                      const SizedBox(width: S.sm),
-                      Expanded(
-                        child: Text(
-                          'Filled in from your label photo${_label.printedUnit != Energy.unit ? ' (converted from ${_label.printedUnit == EnergyUnit.kJ ? 'kJ' : 'kcal'})' : ''}. '
-                          'Check each number against the package, then log it.',
-                          style: tt.bodyMedium,
+    return ConfirmLeave(
+      when: _typed != _filledIn,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Manual entry')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, 120),
+              children: [
+                if (_label != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(S.md),
+                    decoration: BoxDecoration(
+                      color: t.inset,
+                      borderRadius: BorderRadius.circular(S.radiusControl),
+                      border: Border.all(color: t.border),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FIcon(Symbols.document_scanner, color: t.fg, weight: FontWeight.w500),
+                        const SizedBox(width: S.sm),
+                        Expanded(
+                          child: Text(
+                            'Filled in from your label photo${_label.printedUnit != Energy.unit ? ' (converted from ${_label.printedUnit == EnergyUnit.kJ ? 'kJ' : 'kcal'})' : ''}. '
+                            'Check each number against the package, then log it.',
+                            style: tt.bodyMedium,
+                          ),
                         ),
+                        if (_trust != null) ...[const SizedBox(width: S.sm), TrustTag(_trust!)],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: S.xl),
+                ],
+                if (widget.prefill?.barcode == null && state.customFoods.isNotEmpty) ...[
+                  FGroup(
+                    children: [
+                      FRow(
+                        leading: FIcon(Symbols.star, color: t.warn, fill: true, weight: FontWeight.w500),
+                        label: 'Choose from My Foods',
+                        sub: '${state.customFoods.length} saved',
+                        trailing: FIcon(Symbols.chevron_right, color: t.muted),
+                        onTap: _chooseSaved,
                       ),
-                      if (_trust != null) ...[const SizedBox(width: S.sm), TrustTag(_trust!)],
+                    ],
+                  ),
+                  const SizedBox(height: S.xl),
+                ],
+                const SectionLabel('Food'),
+                field(_name, 'Name (required)', autofocus: widget.prefill?.name == null),
+                const SizedBox(height: S.sm),
+                field(_brand, 'Brand'),
+                if (widget.prefill?.barcode != null) ...[
+                  const SizedBox(height: S.sm),
+                  Text('Barcode ${widget.prefill!.barcode}', style: tt.bodySmall!.copyWith(fontFeatures: tabular)),
+                ],
+                const SizedBox(height: S.xl),
+                KeyedSubtree(
+                  key: ValueKey(_formKey),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FGroup(
+                        label: 'Serving',
+                        children: [
+                          FRow(
+                            label: 'Serving',
+                            trailing: SizedBox(
+                              width: 160,
+                              child: TextField(
+                                controller: _serving,
+                                onChanged: (_) => setState(() {}),
+                                textAlign: TextAlign.right,
+                                decoration: const InputDecoration(hintText: 'e.g. 1 cup'),
+                              ),
+                            ),
+                          ),
+                          FRow(
+                            label: 'Serving weight',
+                            trailing: NumberInput(
+                              label: 'Serving weight',
+                              value: _servingGrams,
+                              unit: 'g',
+                              onChanged: (v) => setState(() => _servingGrams = v),
+                            ),
+                          ),
+                          FRow(
+                            label: 'Servings eaten',
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                NumberInput(
+                                  label: 'Servings eaten',
+                                  value: _servings,
+                                  maxDigits: 2,
+                                  width: 80,
+                                  onChanged: (v) => setState(() => _servings = v),
+                                ),
+                                const SizedBox(width: S.sm),
+                                Stepper2(
+                                  minusEnabled: (_servings ?? 0) > 0.25,
+                                  onMinus: () => setState(() => _servings = ((_servings ?? 1) - 0.25).clamp(0.25, 50)),
+                                  onPlus: () => setState(() => _servings = ((_servings ?? 0) + 0.25).clamp(0.25, 50)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: S.xl),
+                      FGroup(
+                        label: 'Nutrition per serving',
+                        footer: (_servings ?? 1) != 1 && _cal != null
+                            ? Text(
+                                'Total: ${Energy.format(total.calories)} for ${formatAmount(_servings ?? 0)} servings',
+                              )
+                            // A phone's number pad can't type these anyway.
+                            : PlatformCaps.hasCamera
+                            ? null
+                            : const Text('Typing "6,3" or "1 1/2" works too.'),
+                        children: [
+                          FRow(
+                            label: Energy.fieldName,
+                            trailing: NumberInput(
+                              label: Energy.fieldName,
+                              value: _cal == null ? null : Energy.toDisplay(_cal!).roundToDouble(),
+                              unit: Energy.label,
+                              maxDigits: 0,
+                              onChanged: (v) => setState(() => _cal = v == null ? null : Energy.fromDisplay(v)),
+                            ),
+                          ),
+                          FRow(
+                            label: 'Protein',
+                            trailing: NumberInput(
+                              label: 'Protein',
+                              value: _p,
+                              unit: 'g',
+                              onChanged: (v) => setState(() => _p = v),
+                            ),
+                          ),
+                          FRow(
+                            label: 'Carbs',
+                            trailing: NumberInput(
+                              label: 'Carbs',
+                              value: _c,
+                              unit: 'g',
+                              onChanged: (v) => setState(() => _c = v),
+                            ),
+                          ),
+                          FRow(
+                            label: 'Fat',
+                            trailing: NumberInput(
+                              label: 'Fat',
+                              value: _f,
+                              unit: 'g',
+                              onChanged: (v) => setState(() => _f = v),
+                            ),
+                          ),
+                          FRow(
+                            label: 'Fibre',
+                            sub: 'Optional · for the food score',
+                            trailing: NumberInput(
+                              label: 'Fibre',
+                              value: _fi,
+                              unit: 'g',
+                              hint: '–',
+                              onChanged: (v) => setState(() => _fi = v),
+                            ),
+                          ),
+                          FRow(
+                            label: 'Sugars',
+                            sub: 'Optional',
+                            trailing: NumberInput(
+                              label: 'Sugars',
+                              value: _su,
+                              unit: 'g',
+                              hint: '–',
+                              onChanged: (v) => setState(() => _su = v),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: S.xl),
-              ],
-              if (widget.prefill?.barcode == null && state.customFoods.isNotEmpty) ...[
+                const SectionLabel('Meal'),
+                SegmentedButton<MealType>(
+                  segments: [for (final m in MealType.values) ButtonSegment(value: m, label: Text(m.title))],
+                  selected: {_meal},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (s) => setState(() => _meal = s.first),
+                ),
+                const SizedBox(height: S.md),
                 FGroup(
                   children: [
                     FRow(
-                      leading: FIcon(Symbols.star, color: t.warn, fill: true, weight: FontWeight.w500),
-                      label: 'Choose from My Foods',
-                      sub: '${state.customFoods.length} saved',
-                      trailing: FIcon(Symbols.chevron_right, color: t.muted),
-                      onTap: _chooseSaved,
+                      label: 'Save to My Foods',
+                      sub: 'Find it again in one tap',
+                      trailing: Switch(value: _saveToMyFoods, onChanged: (v) => setState(() => _saveToMyFoods = v)),
                     ),
                   ],
                 ),
-                const SizedBox(height: S.xl),
               ],
-              const SectionLabel('Food'),
-              field(_name, 'Name (required)', autofocus: widget.prefill?.name == null),
-              const SizedBox(height: S.sm),
-              field(_brand, 'Brand'),
-              if (widget.prefill?.barcode != null) ...[
-                const SizedBox(height: S.sm),
-                Text('Barcode ${widget.prefill!.barcode}', style: tt.bodySmall!.copyWith(fontFeatures: tabular)),
-              ],
-              const SizedBox(height: S.xl),
-              KeyedSubtree(
-                key: ValueKey(_formKey),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FGroup(
-                      label: 'Serving',
-                      children: [
-                        FRow(
-                          label: 'Serving',
-                          trailing: SizedBox(
-                            width: 160,
-                            child: TextField(
-                              controller: _serving,
-                              textAlign: TextAlign.right,
-                              decoration: const InputDecoration(hintText: 'e.g. 1 cup'),
-                            ),
-                          ),
-                        ),
-                        FRow(
-                          label: 'Serving weight',
-                          trailing: NumberInput(
-                            label: 'Serving weight',
-                            value: _servingGrams,
-                            unit: 'g',
-                            onChanged: (v) => setState(() => _servingGrams = v),
-                          ),
-                        ),
-                        FRow(
-                          label: 'Servings eaten',
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              NumberInput(
-                                label: 'Servings eaten',
-                                value: _servings,
-                                maxDigits: 2,
-                                width: 80,
-                                onChanged: (v) => setState(() => _servings = v),
-                              ),
-                              const SizedBox(width: S.sm),
-                              Stepper2(
-                                minusEnabled: (_servings ?? 0) > 0.25,
-                                onMinus: () => setState(() => _servings = ((_servings ?? 1) - 0.25).clamp(0.25, 50)),
-                                onPlus: () => setState(() => _servings = ((_servings ?? 0) + 0.25).clamp(0.25, 50)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: S.xl),
-                    FGroup(
-                      label: 'Nutrition per serving',
-                      footer: (_servings ?? 1) != 1 && _cal != null
-                          ? Text('Total: ${Energy.format(total.calories)} for ${formatAmount(_servings ?? 0)} servings')
-                          // A phone's number pad can't type these anyway.
-                          : PlatformCaps.hasCamera
-                          ? null
-                          : const Text('Typing "6,3" or "1 1/2" works too.'),
-                      children: [
-                        FRow(
-                          label: Energy.fieldName,
-                          trailing: NumberInput(
-                            label: Energy.fieldName,
-                            value: _cal == null ? null : Energy.toDisplay(_cal!).roundToDouble(),
-                            unit: Energy.label,
-                            maxDigits: 0,
-                            onChanged: (v) => setState(() => _cal = v == null ? null : Energy.fromDisplay(v)),
-                          ),
-                        ),
-                        FRow(
-                          label: 'Protein',
-                          trailing: NumberInput(
-                            label: 'Protein',
-                            value: _p,
-                            unit: 'g',
-                            onChanged: (v) => setState(() => _p = v),
-                          ),
-                        ),
-                        FRow(
-                          label: 'Carbs',
-                          trailing: NumberInput(
-                            label: 'Carbs',
-                            value: _c,
-                            unit: 'g',
-                            onChanged: (v) => setState(() => _c = v),
-                          ),
-                        ),
-                        FRow(
-                          label: 'Fat',
-                          trailing: NumberInput(
-                            label: 'Fat',
-                            value: _f,
-                            unit: 'g',
-                            onChanged: (v) => setState(() => _f = v),
-                          ),
-                        ),
-                        FRow(
-                          label: 'Fibre',
-                          sub: 'Optional · for the food score',
-                          trailing: NumberInput(
-                            label: 'Fibre',
-                            value: _fi,
-                            unit: 'g',
-                            hint: '–',
-                            onChanged: (v) => setState(() => _fi = v),
-                          ),
-                        ),
-                        FRow(
-                          label: 'Sugars',
-                          sub: 'Optional',
-                          trailing: NumberInput(
-                            label: 'Sugars',
-                            value: _su,
-                            unit: 'g',
-                            hint: '–',
-                            onChanged: (v) => setState(() => _su = v),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: S.xl),
-              const SectionLabel('Meal'),
-              SegmentedButton<MealType>(
-                segments: [for (final m in MealType.values) ButtonSegment(value: m, label: Text(m.title))],
-                selected: {_meal},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => setState(() => _meal = s.first),
-              ),
-              const SizedBox(height: S.md),
-              FGroup(
-                children: [
-                  FRow(
-                    label: 'Save to My Foods',
-                    sub: 'Find it again in one tap',
-                    trailing: Switch(value: _saveToMyFoods, onChanged: (v) => setState(() => _saveToMyFoods = v)),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          // The Scaffold moves only its body clear of the keyboard, so the bar makes its own room.
-          padding: EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, S.lg + MediaQuery.viewInsetsOf(context).bottom),
-          child: Align(
-            heightFactor: 1, // without this the bar takes the whole screen
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: Squishy(
-                onTap: _valid ? _add : null,
-                feel: PressFeel.bold,
-                haptic: true,
-                child: IgnorePointer(
-                  child: FilledButton(
-                    onPressed: _valid ? () {} : null,
-                    child: Text(
-                      _valid
-                          ? 'Log ${Energy.format(total.calories)}'
-                          : 'Add a name and ${Energy.fieldName.toLowerCase()}',
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            // The Scaffold moves only its body clear of the keyboard, so the bar makes its own room.
+            padding: EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, S.lg + MediaQuery.viewInsetsOf(context).bottom),
+            child: Align(
+              heightFactor: 1, // without this the bar takes the whole screen
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Squishy(
+                  onTap: _valid ? _add : null,
+                  feel: PressFeel.bold,
+                  haptic: true,
+                  child: IgnorePointer(
+                    child: FilledButton(
+                      onPressed: _valid ? () {} : null,
+                      child: Text(
+                        _valid
+                            ? 'Log ${Energy.format(total.calories)}'
+                            : 'Add a name and ${Energy.fieldName.toLowerCase()}',
+                      ),
                     ),
                   ),
                 ),

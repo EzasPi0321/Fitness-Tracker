@@ -362,6 +362,40 @@ class _NumberInputState extends State<NumberInput> {
   }
 }
 
+/// Asks before going back from a screen when there's something typed on it to lose.
+class ConfirmLeave extends StatelessWidget {
+  const ConfirmLeave({super.key, required this.when, required this.child});
+
+  /// True while leaving would lose something.
+  final bool when;
+  final Widget child;
+
+  Future<void> _ask(BuildContext context) async {
+    final nav = Navigator.of(context);
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Discard this entry?'),
+        content: const Text('It hasn’t been logged. If you go back now, what you entered is lost.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Discard')),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep editing')),
+        ],
+      ),
+    );
+    if (leave == true && context.mounted) nav.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: !when,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _ask(context);
+    },
+    child: child,
+  );
+}
+
 /// A form in a bottom sheet: [content] scrolls, while [footer] (the button that finishes the job)
 /// stays put above the keyboard, so it's in reach while typing.
 class SheetForm extends StatelessWidget {

@@ -229,19 +229,22 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(PlatformCaps.isPhone ? 'Voice entry' : 'Describe your meal')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: AnimatedSwitcher(
-            duration: Motion.of(context, Motion.slow),
-            switchInCurve: Motion.enter,
-            child: switch (_phase) {
-              _Phase.speak => _speakView(context),
-              _Phase.working => const _Working(key: ValueKey('working')),
-              _Phase.review => _reviewView(context),
-            },
+    return ConfirmLeave(
+      when: _text.text.trim().isNotEmpty,
+      child: Scaffold(
+        appBar: AppBar(title: Text(PlatformCaps.isPhone ? 'Voice entry' : 'Describe your meal')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: AnimatedSwitcher(
+              duration: Motion.of(context, Motion.slow),
+              switchInCurve: Motion.enter,
+              child: switch (_phase) {
+                _Phase.speak => _speakView(context),
+                _Phase.working => const _Working(key: ValueKey('working')),
+                _Phase.review => _reviewView(context),
+              },
+            ),
           ),
         ),
       ),

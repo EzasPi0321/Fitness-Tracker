@@ -42,6 +42,9 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   /// When adding from an hour's +, results log at that hour.
   DateTime? _pendingAt;
 
+  /// Tapped away from: the results are out of the way, but the search is still in the bar.
+  bool _tucked = false;
+
   /// Runs of empty hours fold into one row; these are the ones opened back up (by first hour).
   final _openGaps = <int>{};
 
@@ -86,6 +89,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
       _pendingAt = req.at;
       _fromToday = true;
     });
+    _search.clear(); // a new search, not the last one left in the bar
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _searchFocus.requestFocus();
@@ -97,6 +101,9 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    _searchFocus.addListener(() {
+      if (_searchFocus.hasFocus && _tucked) setState(() => _tucked = false);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToNow());
   }
 
@@ -130,6 +137,9 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     setState(() {
       _day = startOfDay(d);
       _openGaps.clear();
+      // A search left in the bar was for an hour of the other day.
+      _pendingAt = null;
+      _fromToday = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToNow());
   }
@@ -154,7 +164,11 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     if (choice == null || !mounted) return;
     switch (choice) {
       case 'search':
-        setState(() => _pendingAt = at);
+        _search.clear();
+        setState(() {
+          _pendingAt = at;
+          _fromToday = false;
+        });
         _searchFocus.requestFocus();
       case 'barcode':
         PlatformCaps.hasCamera
@@ -175,7 +189,16 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     setState(() {
       _pendingAt = null;
       _fromToday = false;
+      _tucked = false;
     });
+  }
+
+  /// A tap beside the results puts them away without losing what was typed. The search comes
+  /// back with a tap on the bar; its X clears it.
+  void _tuckSearch() {
+    if (_search.text.trim().isEmpty) return _closeSearch();
+    _searchFocus.unfocus();
+    setState(() => _tucked = true);
   }
 
   @override
@@ -195,7 +218,8 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     }
     // The whole day, midnight to 11 PM, so late-night and early-morning meals have a place.
     const first = 0, last = 23;
-    final searching = _search.text.trim().isNotEmpty || _searchFocus.hasFocus;
+    final results = _search.text.trim().isNotEmpty && !_tucked;
+    final searching = results || _searchFocus.hasFocus;
 
     return Scaffold(
       body: Stack(
@@ -285,12 +309,12 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
             Positioned.fill(
               key: const ValueKey('scrim'),
               child: GestureDetector(
-                onTap: _closeSearch,
+                onTap: _tuckSearch,
                 child: ColoredBox(color: Colors.black.withValues(alpha: t.dark ? 0.6 : 0.3)),
               ),
             ),
           // Results only once something's typed: an empty search shows nothing over the log.
-          if (_search.text.trim().isNotEmpty)
+          if (results)
             Positioned(
               key: const ValueKey('results'),
               left: gutter,
@@ -306,9 +330,11 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
                     onPick: (p) async {
                       final at = _pendingAt, back = _fromToday;
                       final state = AppScope.read(context);
-                      _closeSearch();
+                      _searchFocus.unfocus();
                       final logged = await showProductSheet(context, p, day: _day, at: at);
-                      if (logged && back) state.showToday.value++;
+                      if (!logged) return; // closed without logging: back to the same results
+                      if (mounted) _closeSearch();
+                      if (back) state.showToday.value++;
                     },
                   ),
                 ),
