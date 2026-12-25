@@ -55,6 +55,15 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     }
   }
 
+  /// Coming back to the app: another tab's changes first, so nothing below works from an old log.
+  Future<void> _catchUp() async {
+    await widget.state.refreshShared();
+    if (!mounted) return;
+    widget.state.refreshHealth();
+    // This is when a new release should appear, not only at launch.
+    unawaited(widget.state.checkForUpdates());
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     // "hidden" too: a web app swiped away may never get as far as "paused".
@@ -66,9 +75,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
       // Timers sleep with the phone, so the day may have changed while it was away.
       widget.state.checkDay();
       _watchMidnight();
-      widget.state.refreshHealth();
-      // Coming back to the app is when a new release should appear, not only at launch.
-      widget.state.checkForUpdates();
+      _catchUp();
     }
   }
 
