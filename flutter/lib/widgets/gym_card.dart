@@ -308,91 +308,82 @@ class _GymSheetState extends State<_GymSheet> {
     final tt = Theme.of(context).textTheme;
     final isToday = sameDay(widget.day, DateTime.now());
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SheetForm(
+      content: [
+        ScreenTitle(widget.session == null ? 'Log workout' : 'Edit workout', style: tt.headlineSmall),
+        const SizedBox(height: S.xs),
+        Text(isToday ? 'Today' : DateFormat('EEEE d MMMM').format(widget.day), style: tt.bodyMedium),
+        const SizedBox(height: S.lg),
+        Row(
           children: [
-            ScreenTitle(widget.session == null ? 'Log workout' : 'Edit workout', style: tt.headlineSmall),
-            const SizedBox(height: S.xs),
-            Text(isToday ? 'Today' : DateFormat('EEEE d MMMM').format(widget.day), style: tt.bodyMedium),
-            const SizedBox(height: S.lg),
-            Row(
-              children: [
-                for (final (i, type) in TrainingType.values.indexed) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  Expanded(
-                    child: _Choice(
-                      label: type.label,
-                      semanticLabel: type.label,
-                      selected: _type == type,
-                      onTap: () => setState(() => _type = type),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: S.sm),
-            BlurSwitcher(
-              child: Align(
-                key: ValueKey(_type),
-                alignment: Alignment.centerLeft,
-                child: Text(_type.detail, style: tt.bodySmall),
-              ),
-            ),
-            const SizedBox(height: S.lg),
-            FGroup(
-              children: [
-                FRow(
-                  label: 'Time',
-                  onTap: _pickTime,
-                  trailing: Text(clockTime(_at), style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+            for (final (i, type) in TrainingType.values.indexed) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: _Choice(
+                  label: type.label,
+                  semanticLabel: type.label,
+                  selected: _type == type,
+                  onTap: () => setState(() => _type = type),
                 ),
-                FRow(
-                  label: 'Duration',
-                  sub: 'Optional',
-                  trailing: NumberInput(
-                    label: 'Duration',
-                    value: _minutes,
-                    unit: 'min',
-                    maxDigits: 0,
-                    hint: '–',
-                    onChanged: (v) => setState(() => _minutes = v),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(S.lg, S.xs, S.lg, S.md),
-                  child: TextField(
-                    controller: _note,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      labelText: 'Note',
-                      hintText: _type == TrainingType.sport
-                          ? 'e.g. Basketball'
-                          : _type == TrainingType.cardio
-                          ? 'e.g. 5 km run'
-                          : 'How did it go?',
-                    ),
-                    onSubmitted: (_) => _save(),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: S.xl),
-            FilledButton(onPressed: _save, child: const Text('Save')),
-            if (widget.session != null) ...[
-              const SizedBox(height: S.sm),
-              TextButton(
-                onPressed: _delete,
-                child: Text('Remove this workout', style: TextStyle(color: t.overText)),
               ),
             ],
           ],
         ),
-      ),
+        const SizedBox(height: S.sm),
+        BlurSwitcher(
+          child: Align(
+            key: ValueKey(_type),
+            alignment: Alignment.centerLeft,
+            child: Text(_type.detail, style: tt.bodySmall),
+          ),
+        ),
+        const SizedBox(height: S.lg),
+        FGroup(
+          children: [
+            FRow(
+              label: 'Time',
+              onTap: _pickTime,
+              trailing: Text(clockTime(_at), style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+            ),
+            FRow(
+              label: 'Duration',
+              sub: 'Optional',
+              trailing: NumberInput(
+                label: 'Duration',
+                value: _minutes,
+                unit: 'min',
+                maxDigits: 0,
+                hint: '–',
+                onChanged: (v) => setState(() => _minutes = v),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(S.lg, S.xs, S.lg, S.md),
+              child: TextField(
+                controller: _note,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: 'Note',
+                  hintText: _type == TrainingType.sport
+                      ? 'e.g. Basketball'
+                      : _type == TrainingType.cardio
+                      ? 'e.g. 5 km run'
+                      : 'How did it go?',
+                ),
+                onSubmitted: (_) => _save(),
+              ),
+            ),
+          ],
+        ),
+        if (widget.session != null) ...[
+          const SizedBox(height: S.sm),
+          TextButton(
+            onPressed: _delete,
+            child: Text('Remove this workout', style: TextStyle(color: t.overText)),
+          ),
+        ],
+      ],
+      footer: FilledButton(onPressed: _save, child: const Text('Save')),
     );
   }
 }

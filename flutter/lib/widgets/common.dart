@@ -362,6 +362,35 @@ class _NumberInputState extends State<NumberInput> {
   }
 }
 
+/// A form in a bottom sheet: [content] scrolls, while [footer] (the button that finishes the job)
+/// stays put above the keyboard, so it's in reach while typing.
+class SheetForm extends StatelessWidget {
+  const SheetForm({super.key, required this.content, required this.footer});
+  final List<Widget> content;
+  final Widget footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.sm),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: content),
+            ),
+          ),
+          Padding(padding: EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, keyboard > 0 ? S.md : S.xl), child: footer),
+        ],
+      ),
+    );
+  }
+}
+
 /// A − value + stepper with big targets (frequent control, so its press is subtle).
 class Stepper2 extends StatelessWidget {
   const Stepper2({super.key, required this.onMinus, required this.onPlus, this.minusEnabled = true});
