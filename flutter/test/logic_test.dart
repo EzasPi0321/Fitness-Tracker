@@ -609,7 +609,7 @@ void main() {
       await s.addWater(500, now);
       await s.addWater(330, now.subtract(const Duration(days: 1)));
       expect(s.waterTotalOn(now), 750);
-      expect(s.undoWater(now)!.ml, 500);
+      expect(s.removeWater(s.waterOn(now).last.id)!.ml, 500);
       expect(s.waterTotalOn(now), 250);
       s.setWaterGoal(2000);
       await s.flush();

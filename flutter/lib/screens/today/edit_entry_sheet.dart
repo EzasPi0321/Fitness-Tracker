@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../data/app_state.dart';
+import '../../design/next_field.dart';
 import '../../design/tokens.dart';
 import '../../models/food.dart';
 import '../../models/nutrients.dart';
@@ -32,6 +34,42 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
   late DateTime _time = widget.entry.consumedAt;
   bool _showParts = false;
 
+  /// Correcting the name or numbers, for the portion shown.
+  bool _correcting = false;
+  late final _name = TextEditingController(text: widget.entry.name);
+  final _typed = <String, double?>{};
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  /// The numbers as corrected; anything not touched follows the portion.
+  Nutrients get _result {
+    final n = _preview;
+    if (_typed.isEmpty) return n;
+    double v(String k, double was) => _typed.containsKey(k) ? _typed[k] ?? 0 : was;
+    return Nutrients(
+      calories: v('kcal', n.calories),
+      protein: v('p', n.protein),
+      carbs: v('c', n.carbs),
+      fat: v('f', n.fat),
+      fiber: n.fiber,
+      sugar: n.sugar,
+      satFat: n.satFat,
+      sodium: n.sodium,
+    );
+  }
+
+  double get _most => _grams || _byWeight ? maxGrams : maxServings;
+
+  /// What the portion box shows: servings, or a weight.
+  double get _shown => (_qty ?? 0) * (_byWeight ? _perServing ?? 1 : 1);
+
+  bool get _valid =>
+      (_qty ?? 0) > 0 && _shown <= _most && _name.text.trim().isNotEmpty && !_typed.values.any((v) => v == null);
+
   /// Logged by weight or volume rather than servings.
   bool get _grams => widget.entry.unit == 'g' || widget.entry.unit == 'ml';
 
@@ -60,7 +98,9 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
 
   Future<void> _save() async {
     final q = _qty;
-    if (q == null || q <= 0) return;
+    if (q == null || !_valid) return;
+    final n = _result;
+    if (!await confirmBigEntry(context, n.calories) || !mounted) return;
     final e = widget.entry;
     final previous = e.consumedAt;
     e.rescale(q);
@@ -68,6 +108,12 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
       // Kept as typed: the log reads "175 g", not "1.4 × 1 cup (125 g)".
       e.unit = _weightUnit;
       e.quantity = e.grams!;
+    }
+    e.name = _name.text.trim();
+    if (_typed.isNotEmpty) {
+      e.nutrients = n.sanitized;
+      e.components = null; // the parts no longer add up to it
+      e.trust = null; // nor do the numbers come from where they did
     }
     e.meal = _meal;
     e.consumedAt = _time;
@@ -83,6 +129,58 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
     state.deleteEntry(e);
     showToast(context, 'Deleted ${e.name}', actionLabel: 'Undo', onAction: () => state.restoreEntry(e));
   }
+
+  Future<void> _pickDate() async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _time,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now().isAfter(_time) ? DateTime.now() : _time,
+    );
+    if (d != null) setState(() => _time = DateTime(d.year, d.month, d.day, _time.hour, _time.minute));
+  }
+
+  Widget _number(String key, String label, double value, {bool energy = false}) => FRow(
+    label: label,
+    trailing: NumberInput(
+      label: label,
+      value: _typed.containsKey(key)
+          ? (energy && _typed[key] != null ? Energy.toDisplay(_typed[key]!).roundToDouble() : _typed[key])
+          : energy
+          ? Energy.toDisplay(value).roundToDouble()
+          : (value * 10).round() / 10,
+      unit: energy ? Energy.label : 'g',
+      min: 0,
+      max: energy ? Energy.toDisplay(20000).roundToDouble() : maxGrams,
+      maxDigits: energy ? 0 : 1,
+      onChanged: (v) => setState(() => _typed[key] = v == null || !energy ? v : Energy.fromDisplay(v)),
+    ),
+  );
+
+  /// The name and numbers as fields.
+  List<Widget> _corrections(Nutrients n) => [
+    TextField(
+      controller: _name,
+      textCapitalization: TextCapitalization.words,
+      textInputAction: TextInputAction.next,
+      onEditingComplete: nextField,
+      onChanged: (_) => setState(() {}),
+      decoration: const InputDecoration(labelText: 'Name'),
+    ),
+    const SizedBox(height: S.md),
+    FGroup(
+      label: 'Nutrition in this portion',
+      footer: widget.entry.components?.isNotEmpty ?? false
+          ? const Text('Changing these removes the breakdown of what’s in it.')
+          : null,
+      children: [
+        _number('kcal', Energy.fieldName, n.calories, energy: true),
+        _number('p', 'Protein', n.protein),
+        _number('c', 'Carbs', n.carbs),
+        _number('f', 'Fat', n.fat),
+      ],
+    ),
+  ];
 
   Future<void> _pickTime() async {
     final picked = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_time));
@@ -130,7 +228,11 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
     final per = _perServing;
     final weight = _byWeight && per != null;
     final shown = weight ? (_qty == null ? null : (_qty! * per).roundToDouble()) : _qty;
-    void set(double? v) => setState(() => _qty = v == null ? null : (weight ? v / per : v));
+    // A new portion works the numbers out again, over any typed in for the old one.
+    void set(double? v) => setState(() {
+      _qty = v == null ? null : (weight ? v / per : v);
+      _typed.clear();
+    });
     final step = _step;
     return FRow(
       label: weight
@@ -153,8 +255,8 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
           const SizedBox(width: S.sm),
           Stepper2(
             minusEnabled: (shown ?? 0) > step,
-            onMinus: () => set(((shown ?? 0) - step).clamp(step, 5000)),
-            onPlus: () => set(((shown ?? 0) + step).clamp(step, 5000)),
+            onMinus: () => set(((shown ?? 0) - step).clamp(step, _most)),
+            onPlus: () => set(((shown ?? 0) + step).clamp(step, _most)),
           ),
         ],
       ),
@@ -166,11 +268,11 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
     final e = widget.entry;
-    final n = _preview;
+    final n = _result;
 
     return SheetForm(
       content: [
-        ScreenTitle(e.name, style: tt.headlineSmall),
+        ScreenTitle(_name.text.trim().isEmpty ? e.name : _name.text.trim(), style: tt.headlineSmall),
         if (e.brand != null) Text(e.brand!, style: tt.bodyMedium!.copyWith(color: t.muted)),
         const SizedBox(height: S.xl),
         if (_perServing != null) ...[
@@ -188,25 +290,39 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
         ],
         FGroup(label: _perServing != null ? null : 'Portion', children: [_portionRow(e)]),
         const SizedBox(height: S.xl),
-        FGroup(
-          label: 'Nutrition',
-          children: [
-            FRow(
-              label: Energy.fieldName,
-              trailing: Text(Energy.format(n.calories), style: tt.titleSmall!.copyWith(fontFeatures: tabular)),
-            ),
-            for (final m in Macro.values)
+        if (_correcting)
+          ..._corrections(n)
+        else
+          FGroup(
+            label: 'Nutrition',
+            children: [
               FRow(
-                leading: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(color: t.macro(m), shape: BoxShape.circle),
-                ),
-                label: m.title,
-                trailing: Text('${oneDecimal(n.of(m))} g', style: tt.bodyLarge!.copyWith(fontFeatures: tabular)),
+                label: Energy.fieldName,
+                trailing: Text(Energy.format(n.calories), style: tt.titleSmall!.copyWith(fontFeatures: tabular)),
               ),
-          ],
-        ),
+              for (final m in Macro.values)
+                FRow(
+                  leading: Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(color: t.macro(m), shape: BoxShape.circle),
+                  ),
+                  label: m.title,
+                  trailing: Text('${oneDecimal(n.of(m))} g', style: tt.bodyLarge!.copyWith(fontFeatures: tabular)),
+                ),
+            ],
+          ),
+        if (!_correcting) ...[
+          const SizedBox(height: S.sm),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _correcting = true),
+              icon: const FIcon(Symbols.edit, size: 18, weight: FontWeight.w600),
+              label: const Text('Correct the name or numbers'),
+            ),
+          ),
+        ],
         if (e.components case final parts? when parts.isNotEmpty) ...[
           const SizedBox(height: S.xl),
           _breakdown(context, parts),
@@ -223,6 +339,14 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
         FGroup(
           children: [
             FRow(
+              label: 'Date',
+              onTap: _pickDate,
+              trailing: Text(
+                DateFormat('EEE d MMM').format(_time),
+                style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            FRow(
               label: 'Time',
               onTap: _pickTime,
               trailing: Text(clockTime(_time), style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
@@ -237,7 +361,18 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
           label: const Text('Delete entry'),
         ),
       ],
-      footer: FilledButton(onPressed: (_qty ?? 0) > 0 ? _save : null, child: const Text('Save changes')),
+      footer: FilledButton(
+        onPressed: _valid ? _save : null,
+        child: Text(
+          _shown > _most
+              ? 'At most ${whole(_most)} ${_most == maxServings
+                    ? 'servings'
+                    : _grams
+                    ? e.unit
+                    : _weightUnit}'
+              : 'Save changes',
+        ),
+      ),
     );
   }
 }

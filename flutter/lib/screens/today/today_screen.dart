@@ -276,24 +276,24 @@ class _TodayScreenState extends State<TodayScreen> {
                                 )
                               else ...[
                                 Rise(child: summary),
-                                const SizedBox(height: S.lg),
+                                // What was eaten explains the number above it, so it comes next.
+                                const SizedBox(height: S.xl),
+                                meals,
+                                const SizedBox(height: S.xl),
                                 Rise(
                                   delay: const Duration(milliseconds: 40),
                                   child: WaterCard(day: _day),
                                 ),
-                                // The two one-tap cards sit together at the top; the rest follow the meals.
                                 const SizedBox(height: S.lg),
                                 Rise(
                                   delay: const Duration(milliseconds: 50),
                                   child: GymCard(day: _day),
                                 ),
-                                const SizedBox(height: S.xl),
-                                meals,
                                 if (showSteps) ...[
-                                  const SizedBox(height: S.xl),
+                                  const SizedBox(height: S.lg),
                                   Rise(delay: const Duration(milliseconds: 60), child: stepsCard),
                                 ],
-                                SizedBox(height: showSteps ? S.lg : S.xl),
+                                const SizedBox(height: S.lg),
                                 Rise(delay: const Duration(milliseconds: 80), child: sleepCard),
                               ],
                               const SizedBox(height: S.xxl),
@@ -322,6 +322,7 @@ class _SampleBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
+    final stacked = MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 340;
     final note = PlatformCaps.hasCamera ? '' : ' Barcode scanning and meal photos need the phone app.';
     return Padding(
       padding: const EdgeInsets.only(bottom: S.lg),
@@ -333,11 +334,22 @@ class _SampleBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(S.radiusControl),
           border: Border.all(color: t.border),
         ),
-        child: Row(
+        child: Flex(
+          // Large text on a narrow phone: the button goes under the sentence.
+          direction: stacked ? Axis.vertical : Axis.horizontal,
+          crossAxisAlignment: stacked ? CrossAxisAlignment.end : CrossAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            FIcon(Symbols.info, size: 18, color: t.warn, weight: FontWeight.w500),
-            const SizedBox(width: S.sm),
-            Expanded(child: Text('You’re looking at sample data.$note', style: tt.bodyMedium)),
+            Flexible(
+              flex: stacked ? 0 : 1,
+              child: Row(
+                children: [
+                  FIcon(Symbols.info, size: 18, color: t.warn, weight: FontWeight.w500),
+                  const SizedBox(width: S.sm),
+                  Expanded(child: Text('You’re looking at sample data.$note', style: tt.bodyMedium)),
+                ],
+              ),
+            ),
             TextButton(onPressed: () => AppScope.read(context).startFresh(), child: const Text('Start my plan')),
           ],
         ),
@@ -467,7 +479,8 @@ class _DayCarouselState extends State<DayCarousel> {
           ),
           child: ExcludeFocus(
             child: SizedBox(
-              height: 92,
+              // Room for the two lines of text, at whatever size they're read at.
+              height: 52 + MediaQuery.textScalerOf(context).scale(40),
               child: LayoutBuilder(
                 builder: (context, box) {
                   // Size the days so a whole number fit, so no day is cut off at the left edge.
@@ -835,12 +848,22 @@ class _EntryRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: S.sm),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(Energy.format(entry.nutrients.calories), style: tt.titleSmall!.copyWith(fontFeatures: tabular)),
-                MacroInline(entry.nutrients),
-              ],
+            // At the largest text sizes the numbers shrink to leave the name half the row.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      Energy.format(entry.nutrients.calories),
+                      style: tt.titleSmall!.copyWith(fontFeatures: tabular),
+                    ),
+                    MacroInline(entry.nutrients),
+                  ],
+                ),
+              ),
             ),
           ],
         ),

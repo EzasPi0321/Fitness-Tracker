@@ -256,59 +256,53 @@ class _SleepSheetState extends State<_SleepSheet> {
     final valid = span > Duration.zero;
     final isToday = sameDay(widget.day, DateTime.now());
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            isToday ? 'Last night' : 'Night before ${DateFormat('EEE d MMM').format(widget.day)}',
-            style: tt.headlineSmall,
-          ),
-          const SizedBox(height: S.xs),
-          BlurSwitcher(
-            child: Align(
-              key: ValueKey(valid ? span.inMinutes : -1),
-              alignment: Alignment.centerLeft,
-              child: Text(
-                valid ? '${formatSleep(span)} asleep' : 'Wake-up must be after bedtime',
-                style: tt.bodyMedium!.copyWith(color: valid ? t.muted : t.over, fontFeatures: tabular),
-              ),
+    return SheetForm(
+      content: [
+        Text(
+          isToday ? 'Last night' : 'Night before ${DateFormat('EEE d MMM').format(widget.day)}',
+          style: tt.headlineSmall,
+        ),
+        const SizedBox(height: S.xs),
+        BlurSwitcher(
+          child: Align(
+            key: ValueKey(valid ? span.inMinutes : -1),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              valid ? '${formatSleep(span)} asleep' : 'Wake-up must be after bedtime',
+              style: tt.bodyMedium!.copyWith(color: valid ? t.muted : t.over, fontFeatures: tabular),
             ),
           ),
-          const SizedBox(height: S.lg),
-          FGroup(
-            children: [
-              FRow(
-                leading: FIcon(Symbols.bedtime, size: 20, color: t.muted),
-                label: 'Went to sleep',
-                trailing: Text(_bed.format(context), style: tt.titleMedium!.copyWith(fontFeatures: tabular)),
-                onTap: () => _pick(true),
-              ),
-              FRow(
-                leading: FIcon(Symbols.wb_twilight, size: 20, color: t.muted),
-                label: 'Woke up',
-                trailing: Text(_wake.format(context), style: tt.titleMedium!.copyWith(fontFeatures: tabular)),
-                onTap: () => _pick(false),
-              ),
-            ],
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: S.md),
-            StatusPill(text: _error!, color: t.over, icon: Symbols.info),
-          ],
-          const SizedBox(height: S.xl),
-          FilledButton(onPressed: valid ? _save : null, child: const Text('Save')),
-          if (widget.night?.logged ?? false) ...[
-            const SizedBox(height: S.sm),
-            TextButton(
-              onPressed: _delete,
-              child: Text('Remove this night', style: TextStyle(color: t.overText)),
+        ),
+        const SizedBox(height: S.lg),
+        FGroup(
+          children: [
+            FRow(
+              leading: FIcon(Symbols.bedtime, size: 20, color: t.muted),
+              label: 'Went to sleep',
+              trailing: Text(_bed.format(context), style: tt.titleMedium!.copyWith(fontFeatures: tabular)),
+              onTap: () => _pick(true),
+            ),
+            FRow(
+              leading: FIcon(Symbols.wb_twilight, size: 20, color: t.muted),
+              label: 'Woke up',
+              trailing: Text(_wake.format(context), style: tt.titleMedium!.copyWith(fontFeatures: tabular)),
+              onTap: () => _pick(false),
             ),
           ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: S.md),
+          StatusPill(text: _error!, color: t.over, icon: Symbols.info),
         ],
-      ),
+        if (widget.night?.logged ?? false) ...[
+          const SizedBox(height: S.sm),
+          TextButton(
+            onPressed: _delete,
+            child: Text('Remove this night', style: TextStyle(color: t.overText)),
+          ),
+        ],
+      ],
+      footer: FilledButton(onPressed: valid ? _save : null, child: const Text('Save')),
     );
   }
 }

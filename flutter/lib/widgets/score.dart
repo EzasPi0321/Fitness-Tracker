@@ -75,7 +75,13 @@ class ScoreBadge extends StatelessWidget {
       onTap: onTap,
       feel: PressFeel.subtle,
       hitSlop: 0,
-      child: SizedBox(width: 44, height: 44, child: Center(child: badge)),
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: FittedBox(fit: BoxFit.scaleDown, child: badge),
+        ),
+      ),
     );
   }
 }

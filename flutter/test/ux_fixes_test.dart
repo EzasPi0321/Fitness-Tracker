@@ -22,6 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'fill_body.dart';
+
 /// A store that can run out of room, like a browser's.
 class FullStore extends MemoryStore {
   bool full = false;
@@ -438,6 +440,7 @@ void main() {
       await pumpApp(tester, s, const Size(390, 1200));
       await tester.tap(find.text('Set up my plan'));
       await tester.pumpAndSettle();
+      await fillBody(tester);
       expect(find.text('Step 1 of 5'), findsOneWidget);
       expect(find.text('Back'), findsOneWidget);
       for (var i = 0; i < 2; i++) {

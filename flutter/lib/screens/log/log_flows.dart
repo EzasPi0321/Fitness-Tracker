@@ -55,6 +55,7 @@ Future<void> logAndCelebrate(BuildContext context, List<FoodEntry> entries) asyn
       ),
       duration: timing.duration,
       persist: timing.persist,
+      margin: toastMargin,
       action: SnackBarAction(
         label: 'Undo',
         onPressed: () {
@@ -114,10 +115,24 @@ Future<void> lookUpBarcode(BuildContext context, String raw, {required DateTime 
   }
 
   // Doherty threshold: show progress immediately while the network works.
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => const Center(child: _LookupIndicator()),
+  // Closing it (Cancel, or going back) stops waiting: whatever arrives later is ignored.
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var waiting = true;
+  unawaited(
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const _LookupIndicator(),
+            const SizedBox(height: S.md),
+            OutlinedButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          ],
+        ),
+      ),
+    ).then((_) => waiting = false),
   );
   FoodProduct? product;
   String? error;
@@ -126,8 +141,8 @@ Future<void> lookUpBarcode(BuildContext context, String raw, {required DateTime 
   } on FoodLookupException catch (e) {
     error = e.message;
   }
-  if (!context.mounted) return;
-  Navigator.of(context, rootNavigator: true).pop();
+  if (!waiting || !context.mounted) return;
+  navigator.pop();
 
   if (product != null && product.hasNutrition) {
     await showProductSheet(context, product, day: day, at: at);

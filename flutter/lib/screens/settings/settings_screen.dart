@@ -349,6 +349,18 @@ class _UnitsSection extends StatelessWidget {
           onSelectionChanged: (s) => state.setAppearance(s.first),
         ),
         const SizedBox(height: S.xl),
+        const SectionLabel('Text size'),
+        SegmentedButton<double>(
+          segments: const [
+            ButtonSegment(value: 1, label: Text('Normal')),
+            ButtonSegment(value: 1.15, label: Text('Larger')),
+            ButtonSegment(value: 1.3, label: Text('Largest')),
+          ],
+          selected: {state.textScale},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => state.setTextScale(s.first),
+        ),
+        const SizedBox(height: S.xl),
         const SectionLabel('Units'),
         SegmentedButton<bool>(
           segments: const [
@@ -606,18 +618,35 @@ class _DataSectionState extends State<_DataSection> {
               ? Padding(
                   key: const ValueKey('confirm'),
                   padding: const EdgeInsets.all(S.md),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Expanded(child: Text('Delete every food log? This can’t be undone.')),
-                      TextButton(onPressed: () => setState(() => _confirm = false), child: const Text('Keep')),
-                      FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: t.over),
-                        onPressed: () {
-                          state.deleteAllLogs();
-                          setState(() => _confirm = false);
-                          showToast(context, 'All food logs deleted');
-                        },
-                        child: const Text('Delete'),
+                      Text(
+                        'Delete ${state.entries.length == 1 ? 'your 1 food log' : 'all ${whole(state.entries.length.toDouble())} food logs'}? '
+                        'You can undo it for a few seconds; after that only a backup brings them back.',
+                      ),
+                      const SizedBox(height: S.sm),
+                      Wrap(
+                        spacing: S.sm,
+                        runSpacing: S.sm,
+                        children: [
+                          OutlinedButton(onPressed: () => saveBackup(context), child: const Text('Back up first')),
+                          TextButton(onPressed: () => setState(() => _confirm = false), child: const Text('Keep')),
+                          FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: t.over),
+                            onPressed: () {
+                              final removed = state.deleteAllLogs();
+                              setState(() => _confirm = false);
+                              showToast(
+                                context,
+                                'All food logs deleted',
+                                actionLabel: 'Undo',
+                                onAction: () => state.restoreAllLogs(removed),
+                              );
+                            },
+                            child: const Text('Delete'),
+                          ),
+                        ],
                       ),
                     ],
                   ),

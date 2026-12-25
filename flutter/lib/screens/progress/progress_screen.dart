@@ -744,7 +744,9 @@ class _LegendItem extends StatelessWidget {
       children: [
         swatch,
         const SizedBox(width: 6),
-        Text(label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: FT.of(context).muted)),
+        Flexible(
+          child: Text(label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: FT.of(context).muted)),
+        ),
       ],
     );
   }
@@ -880,18 +882,24 @@ class _MacroRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(child: Text(label, style: tt.bodyMedium)),
-              Text.rich(
-                TextSpan(
-                  children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.32),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text.rich(
                     TextSpan(
-                      text: whole(value),
-                      style: tt.titleSmall!.copyWith(fontFeatures: tabular),
+                      children: [
+                        TextSpan(
+                          text: whole(value),
+                          style: tt.titleSmall!.copyWith(fontFeatures: tabular),
+                        ),
+                        TextSpan(
+                          text: ' / ${whole(target)} g',
+                          style: tt.bodySmall!.copyWith(color: t.muted, fontFeatures: tabular),
+                        ),
+                      ],
                     ),
-                    TextSpan(
-                      text: ' / ${whole(target)} g',
-                      style: tt.bodySmall!.copyWith(color: t.muted, fontFeatures: tabular),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               SizedBox(
@@ -1362,82 +1370,73 @@ class _LogWeightSheetState extends State<_LogWeightSheet> {
     final t = FT.of(context);
     final tt = Theme.of(context).textTheme;
     final expected = AppScope.read(context).expectedWeight(_date, excluding: widget.entry?.id);
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SheetForm(
+      content: [
+        ScreenTitle(widget.entry == null ? 'Log weight' : 'Edit weigh-in', style: tt.headlineSmall),
+        const SizedBox(height: S.lg),
+        FGroup(
           children: [
-            ScreenTitle(widget.entry == null ? 'Log weight' : 'Edit weigh-in', style: tt.headlineSmall),
-            const SizedBox(height: S.lg),
-            FGroup(
-              children: [
-                FRow(
-                  label: 'Weight',
-                  trailing: NumberInput(
-                    label: 'Weight',
-                    value: _value,
-                    unit: _metric ? 'kg' : 'lb',
-                    onChanged: (v) => setState(() {
-                      _value = v;
-                      _confirming = false;
-                    }),
-                  ),
-                ),
-                FRow(
-                  label: 'Date',
-                  trailing: Text(
-                    DateFormat('EEE d MMM').format(_date),
-                    style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  onTap: () async {
-                    final d = await showDatePicker(
-                      context: context,
-                      initialDate: _date,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime.now(),
-                    );
-                    if (d != null) {
-                      setState(() {
-                        _date = DateTime(d.year, d.month, d.day, 8);
-                        _confirming = false;
-                      });
-                    }
-                  },
-                ),
-              ],
+            FRow(
+              label: 'Weight',
+              trailing: NumberInput(
+                label: 'Weight',
+                value: _value,
+                unit: _metric ? 'kg' : 'lb',
+                onChanged: (v) => setState(() {
+                  _value = v;
+                  _confirming = false;
+                }),
+              ),
             ),
-            if (_value != null && !_valid) ...[
-              const SizedBox(height: S.md),
-              Text(
-                'Enter a weight between ${formatWeight(AppState.minWeightKg, metric: _metric, digits: 0)} '
-                'and ${formatWeight(AppState.maxWeightKg, metric: _metric, digits: 0)}.',
-                style: tt.bodySmall!.copyWith(color: t.overText),
+            FRow(
+              label: 'Date',
+              trailing: Text(
+                DateFormat('EEE d MMM').format(_date),
+                style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
               ),
-            ],
-            if (_confirming && _valid && expected != null) ...[
-              const SizedBox(height: S.md),
-              Semantics(
-                liveRegion: true,
-                child: StatusPill(
-                  icon: Symbols.info,
-                  color: t.warn,
-                  text:
-                      '${formatWeight(_kg!, metric: _metric)} is '
-                      '${whole((_kg! - expected).abs() / expected * 100)}% ${_kg! > expected ? 'above' : 'below'} '
-                      'your usual ${formatWeight(expected, metric: _metric)}. Is it right?',
-                ),
-              ),
-            ],
-            const SizedBox(height: S.xl),
-            FilledButton(
-              onPressed: _valid ? _save : null,
-              child: Text(_confirming && _valid ? 'Yes, save ${formatWeight(_kg!, metric: _metric)}' : 'Save'),
+              onTap: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: _date,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime.now(),
+                );
+                if (d != null) {
+                  setState(() {
+                    _date = DateTime(d.year, d.month, d.day, 8);
+                    _confirming = false;
+                  });
+                }
+              },
             ),
           ],
         ),
+        if (_value != null && !_valid) ...[
+          const SizedBox(height: S.md),
+          Text(
+            'Enter a weight between ${formatWeight(AppState.minWeightKg, metric: _metric, digits: 0)} '
+            'and ${formatWeight(AppState.maxWeightKg, metric: _metric, digits: 0)}.',
+            style: tt.bodySmall!.copyWith(color: t.overText),
+          ),
+        ],
+        if (_confirming && _valid && expected != null) ...[
+          const SizedBox(height: S.md),
+          Semantics(
+            liveRegion: true,
+            child: StatusPill(
+              icon: Symbols.info,
+              color: t.warn,
+              text:
+                  '${formatWeight(_kg!, metric: _metric)} is '
+                  '${whole((_kg! - expected).abs() / expected * 100)}% ${_kg! > expected ? 'above' : 'below'} '
+                  'your usual ${formatWeight(expected, metric: _metric)}. Is it right?',
+            ),
+          ),
+        ],
+      ],
+      footer: FilledButton(
+        onPressed: _valid ? _save : null,
+        child: Text(_confirming && _valid ? 'Yes, save ${formatWeight(_kg!, metric: _metric)}' : 'Save'),
       ),
     );
   }
@@ -1731,7 +1730,9 @@ class _GymYearCardState extends State<_GymYearCard> {
                   style: tt.displaySmall!.copyWith(fontSize: 48, height: 1.05, fontFeatures: tabular),
                 ),
                 const SizedBox(width: 6),
-                Text(y.total == 1 ? 'workout' : 'workouts', style: tt.titleMedium!.copyWith(color: t.muted)),
+                Flexible(
+                  child: Text(y.total == 1 ? 'workout' : 'workouts', style: tt.titleMedium!.copyWith(color: t.muted)),
+                ),
               ],
             ),
             const SizedBox(height: S.xs),

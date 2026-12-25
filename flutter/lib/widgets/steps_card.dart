@@ -195,9 +195,12 @@ class _StepsSheet extends StatefulWidget {
 class _StepsSheetState extends State<_StepsSheet> {
   late double? _value = widget.current?.toDouble();
 
+  static const _most = 200000.0;
+  bool get _valid => (_value ?? -1) >= 0 && _value! <= _most;
+
   void _save() {
     final v = _value;
-    if (v == null || v < 0) return;
+    if (v == null || !_valid) return;
     AppScope.read(context).setLoggedSteps(widget.day, v.round());
     Navigator.pop(context);
   }
@@ -206,48 +209,40 @@ class _StepsSheetState extends State<_StepsSheet> {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final isToday = sameDay(widget.day, DateTime.now());
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SheetForm(
+      content: [
+        ScreenTitle('Steps', style: tt.headlineSmall),
+        const SizedBox(height: S.xs),
+        Text(isToday ? 'Today' : DateFormat('EEEE d MMMM').format(widget.day), style: tt.bodyMedium),
+        const SizedBox(height: S.lg),
+        FGroup(
+          footer: (_value ?? 0) > _most ? Text('At most ${whole(_most)} steps in a day.') : null,
           children: [
-            ScreenTitle('Steps', style: tt.headlineSmall),
-            const SizedBox(height: S.xs),
-            Text(isToday ? 'Today' : DateFormat('EEEE d MMMM').format(widget.day), style: tt.bodyMedium),
-            const SizedBox(height: S.lg),
-            FGroup(
-              children: [
-                FRow(
-                  label: 'Steps',
-                  trailing: NumberInput(
-                    label: 'Steps',
-                    value: _value,
-                    unit: 'steps',
-                    maxDigits: 0,
-                    width: 150,
-                    onChanged: (v) => setState(() => _value = v),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: S.xl),
-            FilledButton(onPressed: (_value ?? -1) >= 0 ? _save : null, child: const Text('Save')),
-            if (PlatformCaps.stepsShortcut) ...[
-              const SizedBox(height: S.sm),
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  showStepsShortcutGuide(context);
-                },
-                child: const Text('Bring them in from Apple Health instead'),
+            FRow(
+              label: 'Steps',
+              trailing: NumberInput(
+                label: 'Steps',
+                value: _value,
+                unit: 'steps',
+                maxDigits: 0,
+                width: 150,
+                onChanged: (v) => setState(() => _value = v),
               ),
-            ],
+            ),
           ],
         ),
-      ),
+        if (PlatformCaps.stepsShortcut) ...[
+          const SizedBox(height: S.sm),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              showStepsShortcutGuide(context);
+            },
+            child: const Text('Bring them in from Apple Health instead'),
+          ),
+        ],
+      ],
+      footer: FilledButton(onPressed: _valid ? _save : null, child: const Text('Save')),
     );
   }
 }

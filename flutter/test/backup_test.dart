@@ -36,7 +36,7 @@ void main() {
 
   test('restoring saves straight away', () async {
     final store = MemoryStore();
-    final from = _state();
+    final from = _state()..profile = UserProfile();
     await from.addWater(330, DateTime(2026, 12, 2, 10));
     final to = AppState(store: store, health: UnsupportedHealthService());
     await to.importBackup(from.exportBackup());

@@ -307,12 +307,13 @@ class _GlassPainter extends CustomPainter {
 /// Adds water, with Undo in the toast: a mistaken tap is fixed where the eye already is.
 void _addWater(BuildContext context, DateTime day, double ml) {
   final state = AppScope.read(context);
-  state.addWater(ml, logTimestamp(day));
+  final id = newId();
+  state.addWater(ml, logTimestamp(day), id: id);
   showToast(
     context,
     'Added ${Volume.format(ml, metric: state.profile?.usesMetric ?? true)} of water',
     actionLabel: 'Undo',
-    onAction: () => state.undoWater(day),
+    onAction: () => state.removeWater(id),
   );
 }
 
@@ -345,9 +346,17 @@ class _WaterSheet extends StatefulWidget {
 class _WaterSheetState extends State<_WaterSheet> {
   double? _amount;
 
+  /// More than this in one go is a slip of the finger.
+  static const _mostMl = 5000.0;
+
+  bool get _valid {
+    final v = _amount;
+    return v != null && v > 0 && Volume.fromDisplay(v, metric: widget.metric) <= _mostMl;
+  }
+
   void _submit() {
     final v = _amount;
-    if (v == null || v <= 0) return;
+    if (v == null || !_valid) return;
     Navigator.pop(context);
     widget.onAdd(Volume.fromDisplay(v, metric: widget.metric));
   }
@@ -370,6 +379,9 @@ class _WaterSheetState extends State<_WaterSheet> {
             const SizedBox(height: S.lg),
             FGroup(
               label: 'Add an amount',
+              footer: _amount != null && _amount! > 0 && !_valid
+                  ? Text('At most ${Volume.format(_mostMl, metric: metric)} at a time.')
+                  : null,
               children: [
                 FRow(
                   label: Volume.unit(metric: metric) == 'ml' ? 'Millilitres' : 'Fluid ounces',
@@ -386,7 +398,7 @@ class _WaterSheetState extends State<_WaterSheet> {
                         onChanged: (v) => setState(() => _amount = v),
                       ),
                       const SizedBox(width: S.sm),
-                      FilledButton(onPressed: (_amount ?? 0) > 0 ? _submit : null, child: const Text('Add')),
+                      FilledButton(onPressed: _valid ? _submit : null, child: const Text('Add')),
                     ],
                   ),
                 ),

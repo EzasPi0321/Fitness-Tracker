@@ -57,7 +57,10 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.paused || s == AppLifecycleState.detached) widget.state.flush();
+    // "hidden" too: a web app swiped away may never get as far as "paused".
+    if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused || s == AppLifecycleState.detached) {
+      widget.state.flush();
+    }
     // Samsung Health copies steps into Health Connect every so often: read again on return.
     if (s == AppLifecycleState.resumed) {
       // Timers sleep with the phone, so the day may have changed while it was away.
@@ -91,11 +94,30 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
           themeMode: widget.state.appearance,
           scrollBehavior: kIsWeb ? const _WebScrollBehavior() : null,
           builder: (context, child) => _PageColors(
-            child: KeyboardSpace(child: KeyboardDismisser(child: child!)),
+            child: _TextSize(
+              scale: widget.state.textScale,
+              child: KeyboardSpace(child: KeyboardDismisser(child: child!)),
+            ),
           ),
           home: const _Root(),
         ),
       ),
+    );
+  }
+}
+
+/// The text size picked in Settings, on top of the device's.
+class _TextSize extends StatelessWidget {
+  const _TextSize({required this.scale, required this.child});
+  final double scale;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: scale == 1 ? media : media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(16) / 16 * scale)),
+      child: child,
     );
   }
 }
@@ -197,6 +219,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final t = FT.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 840;
+    toastLift = _index == 1 ? 72 : 0; // clear of the food log's search bar
     // Tab goes through the page as one block, rather than hopping between it and the menu.
     final pages = FocusTraversalGroup(
       child: Column(
@@ -386,7 +409,9 @@ class KeyboardDismisser extends StatelessWidget {
       onTap: _dismiss,
       child: NotificationListener<ScrollStartNotification>(
         onNotification: (n) {
-          if (n.dragDetails != null) _dismiss(); // a finger drag, not a programmatic scroll
+          // A finger drag, not a programmatic scroll, and not one through the text being written.
+          final inField = n.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+          if (n.dragDetails != null && !inField) _dismiss();
           return false;
         },
         child: child,
