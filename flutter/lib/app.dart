@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'data/app_state.dart';
+import 'design/keyboard_space.dart';
 import 'design/motion.dart';
 import 'design/page_colors.dart';
 import 'design/tokens.dart';
@@ -89,7 +90,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
           darkTheme: buildTheme(FT.darkTheme()),
           themeMode: widget.state.appearance,
           scrollBehavior: kIsWeb ? const _WebScrollBehavior() : null,
-          builder: (context, child) => _PageColors(child: KeyboardDismisser(child: child!)),
+          builder: (context, child) => _PageColors(
+            child: KeyboardSpace(child: KeyboardDismisser(child: child!)),
+          ),
           home: const _Root(),
         ),
       ),
@@ -201,13 +204,17 @@ class _ShellState extends State<Shell> {
           const SaveFailedBanner(),
           Expanded(
             child: NoEntrance(
-              child: MediaQuery.removePadding(
-                context: context,
-                // The banner already clears the status bar when it's up.
-                removeTop: AppScope.of(context).saveFailed,
-                child: IndexedStack(
-                  index: _index,
-                  children: const [TodayScreen(), FoodLogScreen(), ProgressScreen(), YouScreen()],
+              // The Scaffold's own context: this one still counts the keyboard, which the Scaffold
+              // has already made room for, and the search box would rise by it twice.
+              child: Builder(
+                builder: (context) => MediaQuery.removePadding(
+                  context: context,
+                  // The banner already clears the status bar when it's up.
+                  removeTop: AppScope.of(context).saveFailed,
+                  child: IndexedStack(
+                    index: _index,
+                    children: const [TodayScreen(), FoodLogScreen(), ProgressScreen(), YouScreen()],
+                  ),
                 ),
               ),
             ),
