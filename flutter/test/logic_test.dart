@@ -598,7 +598,7 @@ void main() {
   });
 
   group('Water', () {
-    test('goal follows body weight until set, entries add up per day, undo removes the last', () async {
+    test('goal follows body weight until set, entries add up per day, one can be taken out', () async {
       final store = MemoryStore();
       final s = AppState(store: store, health: UnsupportedHealthService());
       await s.load();
@@ -606,10 +606,10 @@ void main() {
       expect(s.waterGoal, 2800); // 80 kg × 35 ml
       final now = DateTime.now();
       await s.addWater(250, now);
-      await s.addWater(500, now);
+      await s.addWater(500, now, id: 'glass');
       await s.addWater(330, now.subtract(const Duration(days: 1)));
       expect(s.waterTotalOn(now), 750);
-      expect(s.removeWater(s.waterOn(now).last.id)!.ml, 500);
+      expect(s.removeWater('glass')!.ml, 500);
       expect(s.waterTotalOn(now), 250);
       s.setWaterGoal(2000);
       await s.flush();

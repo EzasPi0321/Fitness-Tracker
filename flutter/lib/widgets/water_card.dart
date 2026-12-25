@@ -313,6 +313,7 @@ void _addWater(BuildContext context, DateTime day, double ml) {
     context,
     'Added ${Volume.format(ml, metric: state.profile?.usesMetric ?? true)} of water',
     actionLabel: 'Undo',
+    // This drink, not the day's latest: on a past day it's logged at midday, before an evening one.
     onAction: () => state.removeWater(id),
   );
 }

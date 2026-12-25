@@ -687,7 +687,7 @@ class AppState extends ChangeNotifier {
 
   double waterTotalOn(DateTime day) => waterOn(day).fold(0, (a, w) => a + w.ml);
 
-  /// Pass [id] to be able to take back this very drink.
+  /// [id] lets the caller take this very drink out again with [removeWater].
   Future<void> addWater(double ml, DateTime at, {String? id}) async {
     if (ml <= 0 || !ml.isFinite) return;
     water.add(WaterEntry(id: id ?? newId(), at: at, ml: ml));
