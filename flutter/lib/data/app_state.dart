@@ -649,14 +649,14 @@ class AppState extends ChangeNotifier {
 
   double waterTotalOn(DateTime day) => waterOn(day).fold(0, (a, w) => a + w.ml);
 
-  Future<void> addWater(double ml, DateTime at) async {
+  /// [id] lets the caller take this very drink out again with [removeWater].
+  Future<void> addWater(double ml, DateTime at, {String? id}) async {
     if (ml <= 0 || !ml.isFinite) return;
-    water.add(WaterEntry(id: newId(), at: at, ml: ml));
+    water.add(WaterEntry(id: id ?? newId(), at: at, ml: ml));
     _changed();
     if (_syncHealth) await health.saveWater(ml, at);
   }
 
-  /// Removes the most recent drink on [day] (the undo button).
   /// Takes out one drink, whichever it was. Returns it, so it can be put back.
   WaterEntry? removeWater(String id) {
     final i = water.indexWhere((w) => w.id == id);
@@ -674,16 +674,6 @@ class AppState extends ChangeNotifier {
     water.add(w);
     _changed();
     if (_syncHealth) unawaited(health.saveWater(w.ml, w.at));
-  }
-
-  WaterEntry? undoWater(DateTime day) {
-    final list = waterOn(day);
-    if (list.isEmpty) return null;
-    final last = list.last;
-    water.removeWhere((w) => w.id == last.id);
-    _changed();
-    if (_syncHealth) unawaited(health.deleteWater(last.at));
-    return last;
   }
 
   // ---- Sleep ----
