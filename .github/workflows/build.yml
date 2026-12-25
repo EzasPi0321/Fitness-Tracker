@@ -1,13 +1,15 @@
 # Builds FitTrack (Flutter) for every platform from one codebase.
 #
 # Every push: analyze + tests, Android APK and web build.
-# Pushes to main (or a commit message containing [full-build]) also build iPhone and Windows.
+# Pushes to main (or a commit message containing [full-build]) also build Windows.
+# iPhone builds only when asked for (Actions > Build FitTrack > Run workflow): iPhones use the web
+# app, and waiting for a free Mac held up every release.
 # Pushes to main publish a GitHub Release with:
 #   FitTrack.apk          – Android: open on the phone and install
-#   FitTrack.ipa          – iPhone: install with SideStore / AltStore (they sign it with your Apple ID)
+#   FitTrack.ipa          – iPhone, when it was built: install with SideStore / AltStore (they sign it with your Apple ID)
 #   FitTrack-Windows.zip  – Windows desktop app: unzip and run FitTrack.exe
 #   FitTrack-Web.zip      – the web build
-#   source.json, icon.png – SideStore/AltStore source, so iPhone updates show up on their own
+#   source.json, icon.png – SideStore/AltStore source, alongside the .ipa
 # Pushes to main also publish the web app to GitHub Pages:
 #   https://<owner>.github.io/<repo>/   (on iPhone: open in Safari, Share → Add to Home Screen)
 #
@@ -151,7 +153,7 @@ jobs:
 
   ios:
     needs: test
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-build]')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -171,8 +173,6 @@ jobs:
           codesign --force --sign - --entitlements ios/Runner/Runner.entitlements ../dist/Payload/Runner.app
           (cd ../dist && zip -qry FitTrack.ipa Payload && rm -rf Payload)
           cp web/icons/Icon-512.png ../dist/icon.png
-          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build/ios/iphoneos/Runner.app/Info.plist)
-          echo "$VERSION" > ../dist/version.txt
           ls -la ../dist
       - uses: actions/upload-artifact@v4
         with:
@@ -204,7 +204,10 @@ jobs:
 
   release:
     needs: [android, web, ios, windows]
-    if: github.ref == 'refs/heads/main'
+    # Goes ahead without the iPhone build when that was skipped or failed.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.android.result == 'success' &&
+      needs.web.result == 'success' && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -215,12 +218,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Write SideStore source
+      - name: Version
         run: |
-          VERSION=$(cat dist/version.txt)
-          TAG="v$VERSION-build$BUILD_NUMBER"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=2.0.$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "TAG=v2.0.$BUILD_NUMBER-build$BUILD_NUMBER" >> "$GITHUB_ENV"
+      - name: Write SideStore source
+        if: needs.ios.result == 'success'
+        run: |
           python3 .github/scripts/make_source.py \
             --repo "${{ github.repository }}" --tag "$TAG" --version "$VERSION" --build "$BUILD_NUMBER" \
             --ipa dist/FitTrack.ipa --notes "$(git log -1 --pretty=%s)" --out dist/source.json
@@ -228,9 +232,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" \
-            dist/FitTrack.apk dist/FitTrack.ipa dist/FitTrack-Windows.zip dist/FitTrack-Web.zip \
-            dist/source.json dist/icon.png \
+          files=(dist/FitTrack.apk dist/FitTrack-Windows.zip dist/FitTrack-Web.zip)
+          if [ -f dist/source.json ]; then files+=(dist/FitTrack.ipa dist/source.json dist/icon.png); fi
+          gh release create "$TAG" "${files[@]}" \
             --title "FitTrack $VERSION (build $BUILD_NUMBER)" \
             --notes "$(git log -1 --pretty=%B)" \
             --target "$GITHUB_SHA" \

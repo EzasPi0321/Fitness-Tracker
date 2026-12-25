@@ -20,7 +20,7 @@ Every push to `main` publishes a GitHub Release (see `.github/workflows/build.ym
 | File | Platform | How to install |
 |---|---|---|
 | `FitTrack.apk` | Android | Open it on the phone and allow "Install unknown apps". Updates install over the old version. |
-| `FitTrack.ipa` | iPhone | Install with SideStore (see [SETUP.md](SETUP.md)), which re-signs it with your Apple ID. |
+| `FitTrack.ipa` | iPhone | Install with SideStore (see [SETUP.md](SETUP.md)), which re-signs it with your Apple ID. Only in releases where the iPhone build was run by hand (Actions › Build FitTrack › Run workflow); otherwise use the web app. |
 | `FitTrack-Windows.zip` | Windows | Unzip it and run `FitTrack.exe`. |
 | `FitTrack-Web.zip` | Browser | The web build. Camera features are phone-only. |
 
