@@ -187,6 +187,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> load({bool seedSampleIfEmpty = false}) async {
     final raw = await _store.read();
+    _lastDocument = raw;
+    _store.watchShared(() => unawaited(refreshShared()));
     if (raw != null && raw.trim().isNotEmpty) {
       try {
         _fromJson((jsonDecode(raw) as Map).cast<String, dynamic>());
@@ -208,6 +210,24 @@ class AppState extends ChangeNotifier {
     if (!isSample) _syncWeightToTrend();
     _weeklyReplan();
     unawaited(checkForUpdates());
+    notifyListeners();
+  }
+
+  /// Picks up what another open copy of the app has saved since (a second browser tab), so this one
+  /// doesn't show, or later save, an older log. Changes here that aren't saved yet stay.
+  Future<void> refreshShared() async {
+    bool ready() => !_disposed && loaded && damagedDocument == null && !_unsaved;
+    if (!ready()) return;
+    final raw = await _store.readShared();
+    if (raw == null || raw == _lastDocument || !ready()) return;
+    final before = snapshot();
+    try {
+      _fromJson((jsonDecode(raw) as Map).cast<String, dynamic>());
+    } catch (_) {
+      _fromJson((jsonDecode(before) as Map).cast<String, dynamic>());
+      return;
+    }
+    _lastDocument = raw;
     notifyListeners();
   }
 
@@ -534,6 +554,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> updateEntry(FoodEntry e, {required DateTime previousTime}) async {
+    // The log may have been read again (see [refreshShared]) while the entry was being edited.
+    final i = entries.indexWhere((x) => x.id == e.id);
+    i < 0 ? entries.add(e) : entries[i] = e;
     _changed();
     if (e.healthSynced) await health.deleteFood(previousTime);
     if (_syncHealth) {
@@ -968,6 +991,7 @@ class AppState extends ChangeNotifier {
   Future<void> logBodyFat(BodyFatEntry e, {double? weightKg}) async {
     bodyFat.add(e);
     _changed();
+    if (weightKg != null) _weightBefore[e.id] = profile?.weightKg;
     if (weightKg != null) await addWeight(weightKg, e.at, id: 'bf-${e.id}');
     // Estimates stay in FitTrack: Health has no way to mark a number as a rough guess.
     if (_syncHealth && !e.source.isEstimate) await health.saveBodyFat(e.percent, e.at);
@@ -981,13 +1005,20 @@ class AppState extends ChangeNotifier {
     return removed;
   }
 
+  /// The profile weight before a report's weigh-in moved it, by reading.
+  final _weightBefore = <String, double?>{};
+
   /// Takes back a reading just logged, with the weigh-in its report added.
   void undoBodyFat(String id) {
     bodyFat.removeWhere((b) => b.id == id);
     final i = weights.indexWhere((w) => w.id == 'bf-$id');
     if (i < 0) return _changed();
     // The profile weight and the plan had moved with it.
-    _afterWeightEdit(weights.removeAt(i).date);
+    final removed = weights.removeAt(i);
+    // With no weigh-in left there's no trend to work it out from.
+    final before = _weightBefore.remove(id);
+    if (weights.isEmpty && before != null) profile?.weightKg = before;
+    _afterWeightEdit(removed.date);
   }
 
   void restoreBodyFat(BodyFatEntry e) {
@@ -1168,7 +1199,15 @@ class AppState extends ChangeNotifier {
   Timer? _saveTimer;
   bool _disposed = false;
 
+  /// Counts changes, and the last one saved.
+  int _changes = 0, _savedChanges = 0;
+  bool get _unsaved => _changes != _savedChanges;
+
+  /// The document as this app last read or wrote it.
+  String? _lastDocument;
+
   void _changed() {
+    _changes++;
     notifyListeners();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 150), _save);
@@ -1179,7 +1218,11 @@ class AppState extends ChangeNotifier {
     if (damagedDocument != null) return; // never write over data that might be recovered
     var failed = false;
     try {
-      await _store.write(jsonEncode(_toJson()));
+      final upTo = _changes;
+      final json = jsonEncode(_toJson());
+      await _store.write(json);
+      _lastDocument = json;
+      _savedChanges = upTo;
     } catch (_) {
       failed = true;
     }
@@ -1243,9 +1286,11 @@ class AppState extends ChangeNotifier {
     await flush();
   }
 
-  /// Writes immediately (used by tests and on app pause).
+  /// Writes any change not saved yet, at once (used by tests and on app pause). With nothing new it
+  /// leaves the saved log alone: another tab may have added to it.
   Future<void> flush() async {
     _saveTimer?.cancel();
+    if (!_unsaved) return;
     await _save();
   }
 

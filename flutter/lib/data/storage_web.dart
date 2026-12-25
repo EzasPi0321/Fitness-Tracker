@@ -11,6 +11,13 @@ extension type _Storage._(JSObject _) implements JSObject {
   external String? getItem(String key);
 }
 
+@JS('addEventListener')
+external void _listen(String type, JSFunction callback);
+
+extension type _StorageEvent._(JSObject _) implements JSObject {
+  external String? get key;
+}
+
 DocumentStore createStore() => _PrefsStore();
 
 class _PrefsStore implements DocumentStore {
@@ -34,6 +41,28 @@ class _PrefsStore implements DocumentStore {
   // that the change is only in memory.
   @override
   Future<void> write(String json) => _set(_key, json);
+
+  // The plugin remembers what it read at the start, so ask it to look again.
+  @override
+  Future<String?> readShared() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final saved = prefs.get(_key);
+      return saved is String ? saved : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // The browser sends this to every tab except the one that saved.
+  @override
+  void watchShared(void Function() onWrite) => _listen(
+    'storage',
+    ((_StorageEvent e) {
+      if (e.key == 'flutter.$_key') onWrite();
+    }).toJS,
+  );
 
   @override
   Future<void> keepDamaged(String raw) => _set(_damagedKey, raw);

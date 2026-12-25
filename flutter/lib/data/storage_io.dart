@@ -37,5 +37,11 @@ class _FileStore implements DocumentStore {
   }
 
   @override
+  Future<String?> readShared() async => null;
+
+  @override
+  void watchShared(void Function() onWrite) {}
+
+  @override
   Future<void> keepDamaged(String raw) async => (await _file('fittrack-damaged.json')).writeAsString(raw, flush: true);
 }

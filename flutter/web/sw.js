@@ -1,8 +1,13 @@
 // FitTrack offline support.
 // Network first, so a new release shows up as soon as you're online; with no signal, or one too
-// weak to answer in a few seconds, the last copy that loaded is served instead. Only this site's
+// weak to answer in a few seconds, the last copy that opened is served instead. Only this site's
 // own files are kept: food searches, Open Food Facts and AI requests always go to the network.
-const CACHE = 'fittrack-v1';
+
+// The saved copy: one release that has opened, never half of one and half of another.
+const SAVED = 'fittrack-v1';
+// What the page now loading gets from the network. It joins the saved copy once the app is up.
+const LOADING = 'fittrack-loading';
+const PAGE = new URL('./', self.location.href).href;
 const PATIENCE = 3000;
 
 // Pages opened from the saved copy. Everything they load comes from it too: half an old release
@@ -11,39 +16,81 @@ const PATIENCE = 3000;
 const fromSaved = new Set();
 let savedUntil = 0;
 
+async function useSaved(clientId) {
+  if (clientId) fromSaved.add(clientId);
+  savedUntil = Date.now() + 60000;
+  await caches.delete(LOADING); // a load that was given up on
+}
+
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   // The page itself loads before there's a worker to keep it.
-  event.waitUntil(caches.open(CACHE).then((c) => c.add('./')).catch(() => {}));
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(SAVED);
+      if (!(await savedPage(cache))) await cache.add(PAGE);
+    })().catch(() => {})
+  );
 });
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
-// On the first visit the app's files load before this worker is in charge. The page sends their
-// addresses, so the next visit works without a signal. The browser still has them: no second download.
 self.addEventListener('message', (event) => {
-  if (!event.data || !Array.isArray(event.data.keep)) return;
-  event.waitUntil(
-    (async () => {
-      const cache = await caches.open(CACHE);
-      await Promise.all(
-        event.data.keep
-          .filter((u) => new URL(u).origin === self.location.origin)
-          .map(async (u) => {
-            if (!(await cache.match(u))) await cache.add(new Request(u, { cache: 'force-cache' })).catch(() => {});
-          })
-      );
-    })()
-  );
+  const data = event.data || {};
+  if (Array.isArray(data.keep)) event.waitUntil(keep(data.keep));
+  if (data.stuck) event.waitUntil(stuck(event));
 });
 
-const saved = (cache, req) => cache.match(req, { ignoreSearch: req.mode === 'navigate' });
+/** The app is up: what it loaded is a release that works, so it becomes the saved copy. */
+async function keep(files) {
+  const saved = await caches.open(SAVED);
+  const loading = await caches.open(LOADING);
+  const page = await loading.match(PAGE);
+  await Promise.all(
+    files
+      .filter((u) => new URL(u).origin === self.location.origin)
+      .map(async (u) => {
+        const fresh = page && (await loading.match(u));
+        if (fresh) {
+          await saved.put(u, fresh);
+          await loading.delete(u);
+        } else if (!(await saved.match(u))) {
+          // Loaded before this worker was in charge (the first visit). The browser still has it:
+          // no second download.
+          await saved.add(new Request(u, { cache: 'force-cache' })).catch(() => {});
+        }
+      })
+  );
+  if (page) {
+    await saved.delete(PAGE, { ignoreSearch: true });
+    await saved.put(PAGE, page);
+  }
+}
 
-async function open_(event, cache) {
-  const req = event.request;
-  const hit = await saved(cache, req);
+/** The page has waited too long for its files. Says whether opening it again will use the saved copy. */
+async function stuck(event) {
+  const client = event.source && event.source.id;
+  const saved = await caches.open(SAVED);
+  const hasApp = (await saved.keys()).some((r) => /\/main\.dart\.(js|mjs|wasm)$/.test(new URL(r.url).pathname));
+  const ok = !fromSaved.has(client) && hasApp && !!(await savedPage(saved));
+  if (ok) await useSaved();
+  event.ports[0].postMessage(ok);
+}
+
+const savedPage = (cache) => cache.match(PAGE, { ignoreSearch: true });
+
+async function openPage(event) {
+  const hit = await savedPage(await caches.open(SAVED));
+  if (hit && Date.now() < savedUntil) {
+    await useSaved(event.resultingClientId);
+    return hit;
+  }
   let late = false;
-  const net = fetch(req).then((res) => {
-    if (res.ok && !late) event.waitUntil(cache.put(req, res.clone()));
+  const net = fetch(event.request).then(async (res) => {
+    if (res.ok && !late) {
+      await caches.delete(LOADING);
+      const copy = res.clone();
+      event.waitUntil(caches.open(LOADING).then((c) => c.put(PAGE, copy)));
+    }
     return res;
   });
   if (!hit) return net;
@@ -54,23 +101,32 @@ async function open_(event, cache) {
     return res;
   }
   late = true;
-  if (event.resultingClientId) fromSaved.add(event.resultingClientId);
-  savedUntil = Date.now() + 60000;
+  await useSaved(event.resultingClientId);
   return hit;
 }
 
-async function file(event, cache) {
+async function file(event) {
   const req = event.request;
-  if (fromSaved.has(event.clientId) || Date.now() < savedUntil) {
-    const hit = await saved(cache, req);
+  const saved = await caches.open(SAVED);
+  const useIt = fromSaved.has(event.clientId) || Date.now() < savedUntil;
+  if (useIt) {
+    const hit = await saved.match(req);
     if (hit) return hit;
   }
   try {
     const res = await fetch(req);
-    if (res.ok) event.waitUntil(cache.put(req, res.clone()));
+    if (res.ok && !useIt) {
+      const copy = res.clone();
+      event.waitUntil(
+        caches
+          .open(LOADING)
+          .then((c) => c.put(req, copy))
+          .catch(() => {})
+      );
+    }
     return res;
   } catch (e) {
-    const hit = await saved(cache, req);
+    const hit = await saved.match(req);
     if (hit) return hit;
     throw e;
   }
@@ -78,6 +134,8 @@ async function file(event, cache) {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  event.respondWith(caches.open(CACHE).then((c) => (req.mode === 'navigate' ? open_(event, c) : file(event, c))));
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  const page = req.mode === 'navigate' && [PAGE, PAGE + 'index.html'].includes(url.origin + url.pathname);
+  event.respondWith(page ? openPage(event) : file(event));
 });

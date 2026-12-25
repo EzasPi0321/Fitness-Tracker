@@ -138,6 +138,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     setState(() {
       _day = startOfDay(d);
       _pendingAt = null; // it was an hour of the day being left
+      _fromToday = false;
       _openGaps.clear();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToNow());
@@ -163,7 +164,10 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     if (choice == null || !mounted) return;
     switch (choice) {
       case 'search':
-        setState(() => _pendingAt = at);
+        setState(() {
+          _pendingAt = at;
+          _fromToday = false; // asked for here, even if the last search came from Today
+        });
         _startSearch();
       case 'barcode':
         PlatformCaps.hasCamera

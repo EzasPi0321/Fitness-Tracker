@@ -101,13 +101,29 @@
     // signal. Ask the browser to keep this site's storage (your logs) instead of clearing it.
     if ('serviceWorker' in navigator && window.isSecureContext) {
       navigator.serviceWorker.register('sw.js').catch(function () {});
+      var up = false;
+      var keep = function () {
+        var files = performance.getEntriesByType('resource').map(function (r) { return r.name; });
+        navigator.serviceWorker.ready.then(function (r) { r.active.postMessage({ keep: files }); });
+      };
       window.addEventListener('flutter-first-frame', function () {
-        // A moment later, so the fonts and icons are in the list too.
-        setTimeout(function () {
-          var files = performance.getEntriesByType('resource').map(function (r) { return r.name; });
-          navigator.serviceWorker.ready.then(function (r) { r.active.postMessage({ keep: files }); });
-        }, 3000);
+        up = true;
+        setTimeout(keep, 3000); // a moment later, so the fonts and icons are in the list too
       });
+      // And whatever was loaded since.
+      document.addEventListener('visibilitychange', function () { if (up && document.hidden) keep(); });
+      // The page arrived but the app's files are stuck on a weak signal: open the saved copy, once.
+      setTimeout(function () {
+        var KEY = 'fittrack.stuck', worker = navigator.serviceWorker.controller;
+        if (up || !worker) return;
+        try {
+          if (Date.now() - Number(sessionStorage.getItem(KEY)) < 60000) return;
+          sessionStorage.setItem(KEY, Date.now());
+        } catch (e) { return; }
+        var answer = new MessageChannel();
+        answer.port1.onmessage = function (e) { if (e.data && !up) location.reload(); };
+        worker.postMessage({ stuck: true }, [answer.port2]);
+      }, 10000);
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   </script>
