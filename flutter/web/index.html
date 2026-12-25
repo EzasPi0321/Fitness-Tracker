@@ -67,6 +67,36 @@
     });
   </script>
   <script>
+    // The on-screen keyboard covers the page without resizing it, and Flutter doesn't notice when
+    // it draws inside #app. Tell the app how much of #app is still visible
+    // (lib/design/keyboard_space.dart), or null when no keyboard is up.
+    (function () {
+      var vv = window.visualViewport, app = document.getElementById('app');
+      // iPhones zoom in on fields with small text, which pushes them off screen. This stops that;
+      // pinch to zoom still works there. Android would lose pinch to zoom, so leave it alone.
+      if (/iPhone|iPad|iPod/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+        document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1';
+      }
+      if (!vv) return;
+      window.fittrackVisibleHeight = null;
+      function measure() {
+        var zoomed = Math.abs(vv.scale - 1) > 0.01;
+        var full = document.documentElement.clientHeight;
+        // Smaller gaps are the browser's own bars, not a keyboard.
+        var up = !zoomed && full - vv.height > 100;
+        // Safari may also slide the page up to show the field: move the app down with it, so its
+        // top stays at the top of what's visible.
+        app.style.transform = up && vv.offsetTop > 0 ? 'translateY(' + vv.offsetTop + 'px)' : '';
+        var h = up ? vv.height - app.offsetTop : null;
+        if (h === window.fittrackVisibleHeight) return;
+        window.fittrackVisibleHeight = h;
+        if (window.fittrackOnVisibleHeight) window.fittrackOnVisibleHeight(h);
+      }
+      vv.addEventListener('resize', measure);
+      vv.addEventListener('scroll', measure);
+    })();
+  </script>
+  <script>
     // Works offline once opened: sw.js keeps a copy of the app and serves it when there's no
     // signal. Ask the browser to keep this site's storage (your logs) instead of clearing it.
     if ('serviceWorker' in navigator && window.isSecureContext) {
