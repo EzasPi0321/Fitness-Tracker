@@ -307,12 +307,14 @@ class _GlassPainter extends CustomPainter {
 /// Adds water, with Undo in the toast: a mistaken tap is fixed where the eye already is.
 void _addWater(BuildContext context, DateTime day, double ml) {
   final state = AppScope.read(context);
-  state.addWater(ml, logTimestamp(day));
+  final id = newId();
+  state.addWater(ml, logTimestamp(day), id: id);
   showToast(
     context,
     'Added ${Volume.format(ml, metric: state.profile?.usesMetric ?? true)} of water',
     actionLabel: 'Undo',
-    onAction: () => state.undoWater(day),
+    // This drink, not the day's latest: on a past day it's logged at midday, before an evening one.
+    onAction: () => state.removeWater(id),
   );
 }
 

@@ -39,7 +39,7 @@ void main() {
     expect(h.deleted, [morning]);
     s.restoreWater(removed);
     expect(h.saved.where((t) => t == morning).length, 2); // first add, then the Undo
-    s.undoWater(morning);
+    s.removeWater(s.waterOn(morning).last.id);
     expect(h.deleted.last, DateTime(2026, 12, 5, 12));
   });
 
@@ -47,7 +47,7 @@ void main() {
     final h = _RecordingHealth();
     final s = AppState(store: MemoryStore(), health: h);
     await s.addWater(250, DateTime(2026, 12, 5, 8));
-    s.undoWater(DateTime(2026, 12, 5));
+    s.removeWater(s.water.single.id);
     expect(h.deleted, isEmpty);
   });
 }

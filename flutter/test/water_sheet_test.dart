@@ -47,4 +47,30 @@ void main() {
     expect(s.waterTotalOn(today), 830);
     await tester.pump(const Duration(seconds: 4)); // toasts and the delayed save finish
   });
+
+  testWidgets('Undo takes out the drink just added, not a later one that day', (tester) async {
+    final s = AppState(store: MemoryStore(), health: UnsupportedHealthService());
+    final yesterday = addDays(startOfDay(DateTime.now()), -1);
+    await s.addWater(500, yesterday.add(const Duration(hours: 20)), id: 'evening');
+    await tester.pumpWidget(
+      AppScope(
+        state: s,
+        child: MaterialApp(
+          theme: buildTheme(FT.darkTheme()),
+          home: Scaffold(
+            body: SingleChildScrollView(child: WaterCard(day: yesterday)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('250 ml'));
+    await tester.pumpAndSettle();
+    expect(s.waterTotalOn(yesterday), 750);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(s.waterOn(yesterday).single.id, 'evening');
+    await tester.pump(const Duration(seconds: 1)); // the delayed save finishes
+  });
 }
