@@ -88,150 +88,148 @@ class _ProductSheetState extends State<_ProductSheet> {
     final value = _unit == _Unit.servings ? _servings : _grams;
     void set(double? v) => setState(() => _unit == _Unit.servings ? _servings = v : _grams = v);
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SheetForm(
+      content: [
+        Row(
           children: [
-            Row(
-              children: [
-                if (p.imageUrl != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: S.md),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.network(
-                        p.imageUrl!,
-                        width: 64,
-                        height: 64,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ScreenTitle(p.name, style: tt.headlineSmall),
-                      if (p.brand != null) Text(p.brand!, style: tt.bodyMedium!.copyWith(color: t.muted)),
-                    ],
+            if (p.imageUrl != null)
+              Padding(
+                padding: const EdgeInsets.only(right: S.md),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.network(
+                    p.imageUrl!,
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
-              ],
-            ),
-            if (p.trust != null) ...[
-              const SizedBox(height: S.md),
-              Row(
+              ),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TrustTag(p.trust!),
-                  const SizedBox(width: S.sm),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(p.trust!.note, style: tt.bodySmall),
-                    ),
-                  ),
+                  ScreenTitle(p.name, style: tt.headlineSmall),
+                  if (p.brand != null) Text(p.brand!, style: tt.bodyMedium!.copyWith(color: t.muted)),
                 ],
               ),
-            ],
-            const SizedBox(height: S.xl),
-            if (_units.length > 1) ...[
-              SegmentedButton<_Unit>(
-                segments: [
-                  const ButtonSegment(value: _Unit.servings, label: Text('Servings')),
-                  ButtonSegment(value: _Unit.grams, label: Text(p.liquid ? 'Millilitres' : 'Grams')),
-                ],
-                selected: {_unit},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => setState(() => _unit = s.first),
-              ),
-              const SizedBox(height: S.md),
-            ],
-            FGroup(
-              children: [
-                FRow(
-                  label: _unit == _Unit.grams
-                      ? (p.liquid ? 'Millilitres' : 'Grams')
-                      : (p.servingLabel == 'serving' ? 'Servings' : 'Servings · ${p.servingLabel}'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      NumberInput(
-                        label: _unit == _Unit.servings ? 'Servings' : (p.liquid ? 'Millilitres' : 'Grams'),
-                        value: value,
-                        maxDigits: 2,
-                        width: 90,
-                        onChanged: set,
-                      ),
-                      const SizedBox(width: S.sm),
-                      Stepper2(
-                        minusEnabled: (value ?? 0) > step,
-                        onMinus: () => set(((value ?? 0) - step).clamp(step, 5000)),
-                        onPlus: () => set(((value ?? 0) + step).clamp(step, 5000)),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
             ),
-            const SizedBox(height: S.xl),
-            FGroup(
-              label: 'Nutrition',
-              children: [
-                FRow(
-                  label: Energy.fieldName,
-                  trailing: Text(
-                    n == null ? '—' : Energy.format(n.calories),
-                    style: tt.titleSmall!.copyWith(fontFeatures: tabular),
-                  ),
-                ),
-                for (final m in Macro.values)
-                  FRow(
-                    leading: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(color: t.macro(m), shape: BoxShape.circle),
-                    ),
-                    label: m.title,
-                    trailing: Text(
-                      n == null ? '—' : '${oneDecimal(n.of(m))} g',
-                      style: tt.bodyLarge!.copyWith(fontFeatures: tabular),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: S.xl),
-            const SectionLabel('Meal'),
-            SegmentedButton<MealType>(
-              segments: [for (final m in MealType.values) ButtonSegment(value: m, label: Text(m.title))],
-              selected: {_meal},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => setState(() => _meal = s.first),
-            ),
-            const SizedBox(height: S.xl),
-            // Easy to forget which day is open: say so when it isn't today.
-            if (!sameDay(widget.day, DateTime.now())) ...[
-              Text(
-                'Logs to ${DateFormat('EEEE d MMMM').format(widget.day)}',
-                style: tt.bodyMedium!.copyWith(color: t.warnText),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: S.sm),
-            ],
-            FilledButton(
-              onPressed: n == null || (value ?? 0) <= 0 ? null : _log,
-              child: Text(n == null ? 'Log' : 'Log ${Energy.format(n.calories)}'),
-            ),
-            if (p.source == EntrySource.barcode) ...[
-              const SizedBox(height: S.md),
-              Text('Product data: Open Food Facts (ODbL)', style: tt.bodySmall, textAlign: TextAlign.center),
-            ],
           ],
         ),
+        if (p.trust != null) ...[
+          const SizedBox(height: S.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TrustTag(p.trust!),
+              const SizedBox(width: S.sm),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(p.trust!.note, style: tt.bodySmall),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: S.xl),
+        if (_units.length > 1) ...[
+          SegmentedButton<_Unit>(
+            segments: [
+              const ButtonSegment(value: _Unit.servings, label: Text('Servings')),
+              ButtonSegment(value: _Unit.grams, label: Text(p.liquid ? 'Millilitres' : 'Grams')),
+            ],
+            selected: {_unit},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() => _unit = s.first),
+          ),
+          const SizedBox(height: S.md),
+        ],
+        FGroup(
+          children: [
+            FRow(
+              label: _unit == _Unit.grams
+                  ? (p.liquid ? 'Millilitres' : 'Grams')
+                  : (p.servingLabel == 'serving' ? 'Servings' : 'Servings · ${p.servingLabel}'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  NumberInput(
+                    label: _unit == _Unit.servings ? 'Servings' : (p.liquid ? 'Millilitres' : 'Grams'),
+                    value: value,
+                    maxDigits: 2,
+                    width: 90,
+                    onChanged: set,
+                  ),
+                  const SizedBox(width: S.sm),
+                  Stepper2(
+                    minusEnabled: (value ?? 0) > step,
+                    onMinus: () => set(((value ?? 0) - step).clamp(step, 5000)),
+                    onPlus: () => set(((value ?? 0) + step).clamp(step, 5000)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: S.xl),
+        FGroup(
+          label: 'Nutrition',
+          children: [
+            FRow(
+              label: Energy.fieldName,
+              trailing: Text(
+                n == null ? '—' : Energy.format(n.calories),
+                style: tt.titleSmall!.copyWith(fontFeatures: tabular),
+              ),
+            ),
+            for (final m in Macro.values)
+              FRow(
+                leading: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(color: t.macro(m), shape: BoxShape.circle),
+                ),
+                label: m.title,
+                trailing: Text(
+                  n == null ? '—' : '${oneDecimal(n.of(m))} g',
+                  style: tt.bodyLarge!.copyWith(fontFeatures: tabular),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: S.xl),
+        const SectionLabel('Meal'),
+        SegmentedButton<MealType>(
+          segments: [for (final m in MealType.values) ButtonSegment(value: m, label: Text(m.title))],
+          selected: {_meal},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => setState(() => _meal = s.first),
+        ),
+        if (p.source == EntrySource.barcode) ...[
+          const SizedBox(height: S.md),
+          Text('Product data: Open Food Facts (ODbL)', style: tt.bodySmall, textAlign: TextAlign.center),
+        ],
+      ],
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Easy to forget which day is open: say so when it isn't today.
+          if (!sameDay(widget.day, DateTime.now())) ...[
+            Text(
+              'Logs to ${DateFormat('EEEE d MMMM').format(widget.day)}',
+              style: tt.bodyMedium!.copyWith(color: t.warnText),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: S.sm),
+          ],
+          FilledButton(
+            onPressed: n == null || (value ?? 0) <= 0 ? null : _log,
+            child: Text(n == null ? 'Log' : 'Log ${Energy.format(n.calories)}'),
+          ),
+        ],
       ),
     );
   }

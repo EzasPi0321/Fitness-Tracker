@@ -368,7 +368,8 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, S.lg),
+          // The Scaffold moves only its body clear of the keyboard, so the bar makes its own room.
+          padding: EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, S.lg + MediaQuery.viewInsetsOf(context).bottom),
           child: Align(
             heightFactor: 1, // without this the bar takes the whole screen
             child: ConstrainedBox(

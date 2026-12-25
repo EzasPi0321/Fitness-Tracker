@@ -253,64 +253,79 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
     final tt = Theme.of(context).textTheme;
     final canSpeak = PlatformCaps.isPhone;
     final hasText = _text.text.trim().isNotEmpty;
-    return ListView(
+    return Column(
       key: const ValueKey('speak'),
-      padding: const EdgeInsets.all(S.lg),
       children: [
-        ScreenTitle('What did you eat?', style: tt.headlineSmall),
-        const SizedBox(height: S.xs),
-        Text(
-          widget.meal == null
-              ? '${canSpeak ? 'Say' : 'Write'} it the way you’d tell someone: “For breakfast I had two eggs on toast, '
-                    'lunch was a chicken salad, and dinner was spaghetti bolognese.”'
-              : '${canSpeak ? 'Say' : 'Write'} it the way you’d tell someone: “Two eggs on toast and a flat white.” '
-                    'It goes to ${widget.meal!.title.toLowerCase()} unless you name another meal.',
-          style: tt.bodyMedium,
-        ),
-        const SizedBox(height: S.xl),
-        if (canSpeak) ...[
-          Center(
-            child: _MicButton(listening: _listening, onTap: _toggleListening),
-          ),
-          const SizedBox(height: S.sm),
-          Center(
-            child: BlurSwitcher(
-              child: Text(
-                _listening ? 'Listening… tap to stop' : (hasText ? 'Tap to add more' : 'Tap and speak'),
-                key: ValueKey('$_listening$hasText'),
-                style: tt.bodySmall,
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(S.lg),
+            children: [
+              ScreenTitle('What did you eat?', style: tt.headlineSmall),
+              const SizedBox(height: S.xs),
+              Text(
+                widget.meal == null
+                    ? '${canSpeak ? 'Say' : 'Write'} it the way you’d tell someone: “For breakfast I had two eggs on toast, '
+                          'lunch was a chicken salad, and dinner was spaghetti bolognese.”'
+                    : '${canSpeak ? 'Say' : 'Write'} it the way you’d tell someone: “Two eggs on toast and a flat white.” '
+                          'It goes to ${widget.meal!.title.toLowerCase()} unless you name another meal.',
+                style: tt.bodyMedium,
               ),
+              const SizedBox(height: S.xl),
+              if (canSpeak) ...[
+                Center(
+                  child: _MicButton(listening: _listening, onTap: _toggleListening),
+                ),
+                const SizedBox(height: S.sm),
+                Center(
+                  child: BlurSwitcher(
+                    child: Text(
+                      _listening ? 'Listening… tap to stop' : (hasText ? 'Tap to add more' : 'Tap and speak'),
+                      key: ValueKey('$_listening$hasText'),
+                      style: tt.bodySmall,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: S.xl),
+              ],
+              TextField(
+                controller: _text,
+                minLines: 3,
+                maxLines: 8,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: canSpeak ? 'What you said' : 'What you ate',
+                  hintText: canSpeak
+                      ? 'Your words appear here. You can edit them.'
+                      : widget.meal == null
+                      ? 'For breakfast I had…'
+                      : 'I had…',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: S.md),
+                Text(_error!, style: tt.bodyMedium!.copyWith(color: t.overText)),
+              ],
+              const SizedBox(height: S.md),
+              Text(
+                'Uses your AI key. Estimates are approximate, and you can edit every item before logging.',
+                style: tt.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+        // Outside the list, so it stays above the keyboard while typing.
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(S.lg, S.sm, S.lg, S.lg),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(onPressed: hasText ? _analyze : null, child: const Text('Find the foods')),
             ),
           ),
-          const SizedBox(height: S.xl),
-        ],
-        TextField(
-          controller: _text,
-          minLines: 3,
-          maxLines: 8,
-          textCapitalization: TextCapitalization.sentences,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            labelText: canSpeak ? 'What you said' : 'What you ate',
-            hintText: canSpeak
-                ? 'Your words appear here. You can edit them.'
-                : widget.meal == null
-                ? 'For breakfast I had…'
-                : 'I had…',
-            alignLabelWithHint: true,
-          ),
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: S.md),
-          Text(_error!, style: tt.bodyMedium!.copyWith(color: t.overText)),
-        ],
-        const SizedBox(height: S.xl),
-        FilledButton(onPressed: hasText ? _analyze : null, child: const Text('Find the foods')),
-        const SizedBox(height: S.sm),
-        Text(
-          'Uses your AI key. Estimates are approximate, and you can edit every item before logging.',
-          style: tt.bodySmall,
-          textAlign: TextAlign.center,
         ),
       ],
     );

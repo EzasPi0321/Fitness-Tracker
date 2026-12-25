@@ -168,84 +168,76 @@ class _EditEntrySheetState extends State<_EditEntrySheet> {
     final e = widget.entry;
     final n = _preview;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SheetForm(
+      content: [
+        ScreenTitle(e.name, style: tt.headlineSmall),
+        if (e.brand != null) Text(e.brand!, style: tt.bodyMedium!.copyWith(color: t.muted)),
+        const SizedBox(height: S.xl),
+        if (_perServing != null) ...[
+          const SectionLabel('Portion'),
+          SegmentedButton<bool>(
+            segments: [
+              const ButtonSegment(value: false, label: Text('Servings')),
+              ButtonSegment(value: true, label: Text(_weightUnit == 'ml' ? 'Millilitres' : 'Grams')),
+            ],
+            selected: {_byWeight},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() => _byWeight = s.first),
+          ),
+          const SizedBox(height: S.md),
+        ],
+        FGroup(label: _perServing != null ? null : 'Portion', children: [_portionRow(e)]),
+        const SizedBox(height: S.xl),
+        FGroup(
+          label: 'Nutrition',
           children: [
-            ScreenTitle(e.name, style: tt.headlineSmall),
-            if (e.brand != null) Text(e.brand!, style: tt.bodyMedium!.copyWith(color: t.muted)),
-            const SizedBox(height: S.xl),
-            if (_perServing != null) ...[
-              const SectionLabel('Portion'),
-              SegmentedButton<bool>(
-                segments: [
-                  const ButtonSegment(value: false, label: Text('Servings')),
-                  ButtonSegment(value: true, label: Text(_weightUnit == 'ml' ? 'Millilitres' : 'Grams')),
-                ],
-                selected: {_byWeight},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => setState(() => _byWeight = s.first),
+            FRow(
+              label: Energy.fieldName,
+              trailing: Text(Energy.format(n.calories), style: tt.titleSmall!.copyWith(fontFeatures: tabular)),
+            ),
+            for (final m in Macro.values)
+              FRow(
+                leading: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(color: t.macro(m), shape: BoxShape.circle),
+                ),
+                label: m.title,
+                trailing: Text('${oneDecimal(n.of(m))} g', style: tt.bodyLarge!.copyWith(fontFeatures: tabular)),
               ),
-              const SizedBox(height: S.md),
-            ],
-            FGroup(label: _perServing != null ? null : 'Portion', children: [_portionRow(e)]),
-            const SizedBox(height: S.xl),
-            FGroup(
-              label: 'Nutrition',
-              children: [
-                FRow(
-                  label: Energy.fieldName,
-                  trailing: Text(Energy.format(n.calories), style: tt.titleSmall!.copyWith(fontFeatures: tabular)),
-                ),
-                for (final m in Macro.values)
-                  FRow(
-                    leading: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(color: t.macro(m), shape: BoxShape.circle),
-                    ),
-                    label: m.title,
-                    trailing: Text('${oneDecimal(n.of(m))} g', style: tt.bodyLarge!.copyWith(fontFeatures: tabular)),
-                  ),
-              ],
-            ),
-            if (e.components case final parts? when parts.isNotEmpty) ...[
-              const SizedBox(height: S.xl),
-              _breakdown(context, parts),
-            ],
-            const SizedBox(height: S.xl),
-            const SectionLabel('Meal'),
-            SegmentedButton<MealType>(
-              segments: [for (final m in MealType.values) ButtonSegment(value: m, label: Text(m.title))],
-              selected: {_meal},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => setState(() => _meal = s.first),
-            ),
-            const SizedBox(height: S.md),
-            FGroup(
-              children: [
-                FRow(
-                  label: 'Time',
-                  onTap: _pickTime,
-                  trailing: Text(clockTime(_time), style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
-                ),
-              ],
-            ),
-            const SizedBox(height: S.xl),
-            FilledButton(onPressed: (_qty ?? 0) > 0 ? _save : null, child: const Text('Save changes')),
-            const SizedBox(height: S.sm),
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: t.overText),
-              onPressed: _delete,
-              icon: const FIcon(Symbols.delete, size: 18, weight: FontWeight.w600),
-              label: const Text('Delete entry'),
+          ],
+        ),
+        if (e.components case final parts? when parts.isNotEmpty) ...[
+          const SizedBox(height: S.xl),
+          _breakdown(context, parts),
+        ],
+        const SizedBox(height: S.xl),
+        const SectionLabel('Meal'),
+        SegmentedButton<MealType>(
+          segments: [for (final m in MealType.values) ButtonSegment(value: m, label: Text(m.title))],
+          selected: {_meal},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => setState(() => _meal = s.first),
+        ),
+        const SizedBox(height: S.md),
+        FGroup(
+          children: [
+            FRow(
+              label: 'Time',
+              onTap: _pickTime,
+              trailing: Text(clockTime(_time), style: tt.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: S.sm),
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: t.overText),
+          onPressed: _delete,
+          icon: const FIcon(Symbols.delete, size: 18, weight: FontWeight.w600),
+          label: const Text('Delete entry'),
+        ),
+      ],
+      footer: FilledButton(onPressed: (_qty ?? 0) > 0 ? _save : null, child: const Text('Save changes')),
     );
   }
 }
