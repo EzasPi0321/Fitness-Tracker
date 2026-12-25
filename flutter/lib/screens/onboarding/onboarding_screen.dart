@@ -28,7 +28,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   late final UserProfile _draft = widget.existing?.copy() ?? UserProfile();
   late _Step _step = widget.existing == null ? _Step.welcome : _Step.body;
   bool _forward = true;
+
+  /// Blank on a first run: a filled-in example is too easy to accept as your own.
   int? _age;
+  double? _heightCm, _weightKg;
+  BiologicalSex? _sex;
   late final _nameCtl = TextEditingController(text: _draft.name);
 
   @override
@@ -40,7 +44,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.existing == null) return;
     _age = _draft.age;
+    _heightCm = _draft.heightCm;
+    _weightKg = _draft.weightKg;
+    _sex = _draft.sex;
   }
 
   List<_Step> get _steps => [
@@ -66,7 +74,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _Step.plan,
   ];
 
-  bool get _canContinue => _step != _Step.body || _draft.isBodyValid;
+  bool get _bodyFilled => _age != null && _heightCm != null && _weightKg != null && _sex != null;
+
+  bool get _canContinue => _step != _Step.body || (_bodyFilled && _draft.isBodyValid);
 
   void _go(int delta) {
     final i = (_index + delta).clamp(0, _steps.length - 1);
@@ -348,9 +358,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             final snap = await state.health.snapshot();
             setState(() {
               if (snap.heightCm != null && snap.heightCm! >= 100 && snap.heightCm! <= 250)
-                _draft.heightCm = snap.heightCm!;
+                _draft.heightCm = _heightCm = snap.heightCm!;
               if (snap.weightKg != null && snap.weightKg! >= 30 && snap.weightKg! <= 350)
-                _draft.weightKg = snap.weightKg!;
+                _draft.weightKg = _weightKg = snap.weightKg!;
             });
             // Stay here and show it worked; Continue moves on.
           },
@@ -384,8 +394,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _body(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final m = _draft.usesMetric;
-    final heightDisplay = m ? _draft.heightCm : _draft.heightCm / centimetersPerInch;
-    final weightDisplay = m ? _draft.weightKg : _draft.weightKg * poundsPerKilogram;
+    final heightDisplay = _heightCm == null
+        ? null
+        : m
+        ? _heightCm!
+        : _heightCm! / centimetersPerInch;
+    final weightDisplay = _weightKg == null
+        ? null
+        : m
+        ? _weightKg!
+        : _weightKg! * poundsPerKilogram;
     return ListView(
       padding: const EdgeInsets.all(S.xl),
       children: [
@@ -405,9 +423,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: S.xl),
         SegmentedButton<BiologicalSex>(
           segments: [for (final s in BiologicalSex.values) ButtonSegment(value: s, label: Text(s.title))],
-          selected: {_draft.sex},
+          selected: {?_sex},
+          emptySelectionAllowed: _sex == null,
           showSelectedIcon: false,
-          onSelectionChanged: (s) => setState(() => _draft.sex = s.first),
+          onSelectionChanged: (s) => setState(() {
+            if (s.isNotEmpty) _draft.sex = _sex = s.first;
+          }),
         ),
         const SizedBox(height: S.md),
         SegmentedButton<bool>(
@@ -421,7 +442,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: S.lg),
         FGroup(
-          footer: _draft.isBodyValid
+          footer: !_bodyFilled
+              ? const Text('Fill in all four to work out your plan.')
+              : _draft.isBodyValid
               ? null
               : Text(
                   m
@@ -434,6 +457,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               trailing: NumberInput(
                 label: 'Age',
                 value: _age?.toDouble(),
+                hint: '–',
                 unit: 'yr',
                 maxDigits: 0,
                 onChanged: (v) => setState(() {
@@ -450,12 +474,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               trailing: NumberInput(
                 key: ValueKey('h$m'),
                 label: 'Height',
-                emptyAllowed: false,
-                value: (heightDisplay * (m ? 1 : 10)).round() / (m ? 1 : 10),
+                value: heightDisplay == null ? null : (heightDisplay * (m ? 1 : 10)).round() / (m ? 1 : 10),
+                hint: '–',
                 unit: m ? 'cm' : 'in',
                 maxDigits: m ? 0 : 1,
                 onChanged: (v) => setState(() {
-                  if (v != null) _draft.heightCm = m ? v : v * centimetersPerInch;
+                  _heightCm = v == null ? null : (m ? v : v * centimetersPerInch);
+                  if (_heightCm != null) _draft.heightCm = _heightCm!;
                 }),
               ),
             ),
@@ -464,11 +489,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               trailing: NumberInput(
                 key: ValueKey('w$m'),
                 label: 'Weight',
-                emptyAllowed: false,
-                value: (weightDisplay * 10).round() / 10,
+                value: weightDisplay == null ? null : (weightDisplay * 10).round() / 10,
+                hint: '–',
                 unit: m ? 'kg' : 'lb',
                 onChanged: (v) => setState(() {
-                  if (v != null) _draft.weightKg = m ? v : v / poundsPerKilogram;
+                  _weightKg = v == null ? null : (m ? v : v / poundsPerKilogram);
+                  if (_weightKg != null) _draft.weightKg = _weightKg!;
                 }),
               ),
             ),

@@ -256,8 +256,10 @@ class MacroGauge extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text(label, style: tt.labelLarge!.copyWith(fontSize: 13)),
-          Text('${whole(consumed)} / ${whole(target)} g', style: tt.bodySmall!.copyWith(fontFeatures: tabular)),
+          _OneLine(Text(label, style: tt.labelLarge!.copyWith(fontSize: 13))),
+          _OneLine(
+            Text('${whole(consumed)} / ${whole(target)} g', style: tt.bodySmall!.copyWith(fontFeatures: tabular)),
+          ),
         ],
       ),
     );
@@ -309,7 +311,7 @@ class ScoreGauge extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text('Food score', style: tt.labelLarge!.copyWith(fontSize: 13)),
+          _OneLine(Text('Food score', style: tt.labelLarge!.copyWith(fontSize: 13))),
           Text(
             s == null ? 'Log food' : band,
             style: tt.bodySmall!.copyWith(
@@ -397,4 +399,16 @@ class _MiniPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MiniPainter o) => o.p != p || o.t != t;
+}
+
+/// Shrinks to stay on one line, so the gauges stay level with each other at large text sizes.
+class _OneLine extends StatelessWidget {
+  const _OneLine(this.text);
+  final Widget text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 3),
+    child: FittedBox(fit: BoxFit.scaleDown, child: text),
+  );
 }

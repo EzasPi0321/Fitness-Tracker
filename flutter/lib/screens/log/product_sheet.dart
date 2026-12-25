@@ -51,9 +51,13 @@ class _ProductSheetState extends State<_ProductSheet> {
     _Unit.grams => _grams == null ? null : widget.product.nutrientsForGrams(_grams!),
   };
 
+  double get _most => _unit == _Unit.servings ? maxServings : maxGrams;
+  bool get _tooMuch => ((_unit == _Unit.servings ? _servings : _grams) ?? 0) > _most;
+
   Future<void> _log() async {
     final n = _nutrients;
-    if (n == null) return;
+    if (n == null || _tooMuch) return;
+    if (!await confirmBigEntry(context, n.calories) || !mounted) return;
     final p = widget.product;
     final state = AppScope.read(context);
     final servings = _unit == _Unit.servings;
@@ -165,8 +169,8 @@ class _ProductSheetState extends State<_ProductSheet> {
                   const SizedBox(width: S.sm),
                   Stepper2(
                     minusEnabled: (value ?? 0) > step,
-                    onMinus: () => set(((value ?? 0) - step).clamp(step, 5000)),
-                    onPlus: () => set(((value ?? 0) + step).clamp(step, 5000)),
+                    onMinus: () => set(((value ?? 0) - step).clamp(step, _most)),
+                    onPlus: () => set(((value ?? 0) + step).clamp(step, _most)),
                   ),
                 ],
               ),
@@ -226,8 +230,14 @@ class _ProductSheetState extends State<_ProductSheet> {
             const SizedBox(height: S.sm),
           ],
           FilledButton(
-            onPressed: n == null || (value ?? 0) <= 0 ? null : _log,
-            child: Text(n == null ? 'Log' : 'Log ${Energy.format(n.calories)}'),
+            onPressed: n == null || (value ?? 0) <= 0 || _tooMuch ? null : _log,
+            child: Text(
+              _tooMuch
+                  ? 'At most ${whole(_most)} ${_unit == _Unit.servings ? 'servings' : p.amountUnit}'
+                  : n == null
+                  ? 'Log'
+                  : 'Log ${Energy.format(n.calories)}',
+            ),
           ),
         ],
       ),

@@ -5,6 +5,8 @@ import 'package:fittrack/services/health_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fill_body.dart';
+
 Future<AppState> _state({bool sample = false}) async {
   final s = AppState(store: MemoryStore(), health: UnsupportedHealthService());
   await s.load(seedSampleIfEmpty: sample);
@@ -29,6 +31,7 @@ void main() {
     expect(find.text('Set up my plan'), findsOneWidget);
     await tester.tap(find.text('Set up my plan'));
     await tester.pumpAndSettle();
+    await fillBody(tester);
     expect(find.text('About you'), findsOneWidget);
 
     for (var i = 0; i < 3; i++) {

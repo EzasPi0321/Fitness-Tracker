@@ -72,8 +72,8 @@
     // (lib/design/keyboard_space.dart), or null when no keyboard is up.
     (function () {
       var vv = window.visualViewport, app = document.getElementById('app');
-      // iPhones zoom in on fields with small text, which pushes them off screen. This stops that;
-      // pinch to zoom still works there. Android would lose pinch to zoom, so leave it alone.
+      // iPhones zoom in on fields with small text, which pushes them off screen. This stops that.
+      // (The app draws its own page, so pinching never zoomed it: Settings has a text size instead.)
       if (/iPhone|iPad|iPod/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
         document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1';
       }
@@ -101,6 +101,13 @@
     // signal. Ask the browser to keep this site's storage (your logs) instead of clearing it.
     if ('serviceWorker' in navigator && window.isSecureContext) {
       navigator.serviceWorker.register('sw.js').catch(function () {});
+      window.addEventListener('flutter-first-frame', function () {
+        // A moment later, so the fonts and icons are in the list too.
+        setTimeout(function () {
+          var files = performance.getEntriesByType('resource').map(function (r) { return r.name; });
+          navigator.serviceWorker.ready.then(function (r) { r.active.postMessage({ keep: files }); });
+        }, 3000);
+      });
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   </script>

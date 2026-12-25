@@ -152,6 +152,10 @@ class AppState extends ChangeNotifier {
   /// Black by default; light and system are options in Settings.
   ThemeMode appearance = ThemeMode.dark;
 
+  /// Text size chosen in the app, on top of the device's own.
+  double textScale = 1;
+  static const textScales = [1.0, 1.15, 1.3];
+
   /// kcal or kJ for everything shown and typed; storage is always kcal.
   EnergyUnit get energyUnit => Energy.unit;
 
@@ -555,9 +559,19 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  void deleteAllLogs() {
+  /// Clears the food log. Returns what was in it, for [restoreAllLogs].
+  List<FoodEntry> deleteAllLogs() {
+    final removed = [...entries];
     entries.clear();
     isSample = false;
+    _changed();
+    return removed;
+  }
+
+  /// Puts a cleared food log back, alongside anything logged since.
+  void restoreAllLogs(List<FoodEntry> removed) {
+    final here = {for (final e in entries) e.id};
+    entries.addAll(removed.where((e) => !here.contains(e.id)));
     _changed();
   }
 
@@ -598,6 +612,30 @@ class AppState extends ChangeNotifier {
     customFoods.add(food);
     _changed();
     return food;
+  }
+
+  /// Corrects a saved food. Numbers changed by hand are no longer from where they were read.
+  void editCustomFood(
+    String id, {
+    required String name,
+    String? brand,
+    required String serving,
+    double? servingGrams,
+    required Nutrients perServing,
+  }) {
+    final f = customFoods.where((f) => f.id == id).firstOrNull;
+    if (f == null) return;
+    final was = f.perServing, now = perServing.sanitized;
+    if (was.calories != now.calories || was.protein != now.protein || was.carbs != now.carbs || was.fat != now.fat) {
+      f.trust = null;
+    }
+    f
+      ..name = name
+      ..brand = brand
+      ..servingDescription = serving
+      ..servingGrams = servingGrams
+      ..perServing = now;
+    _changed();
   }
 
   void markCustomFoodUsed(String id) {
@@ -946,8 +984,10 @@ class AppState extends ChangeNotifier {
   /// Takes back a reading just logged, with the weigh-in its report added.
   void undoBodyFat(String id) {
     bodyFat.removeWhere((b) => b.id == id);
-    weights.removeWhere((w) => w.id == 'bf-$id');
-    _changed();
+    final i = weights.indexWhere((w) => w.id == 'bf-$id');
+    if (i < 0) return _changed();
+    // The profile weight and the plan had moved with it.
+    _afterWeightEdit(weights.removeAt(i).date);
   }
 
   void restoreBodyFat(BodyFatEntry e) {
@@ -1014,6 +1054,11 @@ class AppState extends ChangeNotifier {
 
   void setEnergyUnit(EnergyUnit u) {
     Energy.unit = u;
+    _changed();
+  }
+
+  void setTextScale(double v) {
+    textScale = v;
     _changed();
   }
 
@@ -1163,6 +1208,10 @@ class AppState extends ChangeNotifier {
     if (decoded is! Map || decoded['app'] != 'FitTrack' || decoded['v'] is! num) {
       throw const FormatException('That file isn’t a FitTrack backup.');
     }
+    // Every real backup has one: without it the app would be back at the welcome screen.
+    if (decoded['profile'] is! Map) {
+      throw const FormatException('That backup has no profile in it, so nothing was changed.');
+    }
     // All or nothing: a backup that breaks halfway through leaves what was here as it was.
     final before = snapshot();
     try {
@@ -1222,6 +1271,7 @@ class AppState extends ChangeNotifier {
       'modelChosen': _modelChosen,
       'sample': isSample,
       'appearance': appearance.name,
+      if (textScale != 1) 'textScale': textScale,
       'energy': Energy.unit.name,
       'waterGoal': waterGoalOverride,
       'stepGoal': stepGoal,
@@ -1319,6 +1369,8 @@ class AppState extends ChangeNotifier {
     isSample = (s['sample'] as bool?) ?? false;
     Energy.unit = EnergyUnit.values.firstWhere((u) => u.name == s['energy'], orElse: () => EnergyUnit.kcal);
     appearance = ThemeMode.values.firstWhere((m) => m.name == s['appearance'], orElse: () => ThemeMode.dark);
+    final size = (s['textScale'] as num?)?.toDouble() ?? 1;
+    textScale = textScales.contains(size) ? size : 1;
   }
 
   @override

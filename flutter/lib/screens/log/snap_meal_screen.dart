@@ -241,10 +241,13 @@ class _SnapMealScreenState extends State<SnapMealScreen> {
             at: at,
           ),
     ];
+    final kcal = entries.fold<double>(0, (a, e) => a + e.nutrients.calories);
+    if (!await confirmBigEntry(context, kcal) || !mounted) return;
     final nav = Navigator.of(context);
     nav.popUntil((r) => r.isFirst);
     // Confirmations go up before any await, so they never use a context across a gap.
     final host = nav.context;
+    if (!host.mounted) return;
     final metric = state.profile?.usesMetric ?? true;
     if (entries.isNotEmpty) {
       final logging = logAndCelebrate(host, entries);
@@ -285,19 +288,23 @@ class _SnapMealScreenState extends State<SnapMealScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(PlatformCaps.hasCamera ? 'Snap meal' : 'Photo estimate')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: AnimatedSwitcher(
-            duration: Motion.of(context, Motion.slow),
-            switchInCurve: Motion.enter,
-            child: switch (_phase) {
-              _Phase.pick => _pickView(context),
-              _Phase.working => _workingView(context),
-              _Phase.review => _reviewView(context),
-            },
+    return DiscardGuard(
+      dirty: _photo != null || _hint.text.trim().isNotEmpty,
+      what: 'this meal',
+      child: Scaffold(
+        appBar: AppBar(title: Text(PlatformCaps.hasCamera ? 'Snap meal' : 'Photo estimate')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: AnimatedSwitcher(
+              duration: Motion.of(context, Motion.slow),
+              switchInCurve: Motion.enter,
+              child: switch (_phase) {
+                _Phase.pick => _pickView(context),
+                _Phase.working => _workingView(context),
+                _Phase.review => _reviewView(context),
+              },
+            ),
           ),
         ),
       ),
@@ -358,6 +365,7 @@ class _SnapMealScreenState extends State<SnapMealScreen> {
         const SizedBox(height: S.lg),
         TextField(
           controller: _hint,
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(hintText: 'Optional hint, e.g. "cooked in butter, large plate"'),
         ),
         if (_error != null) ...[
@@ -557,7 +565,10 @@ class DetectedCard extends StatelessWidget {
                         width: 100,
                         maxDigits: 0,
                         onChanged: (v) {
-                          if (v == null || v <= 0 || item.grams <= 0) return;
+                          // An empty box can't be logged: untick the food until there's a number again.
+                          if (v == null || v <= 0) return onInclude(false);
+                          if (item.grams <= 0) return;
+                          if (!included) onInclude(true);
                           // Rescale the item linearly with its portion.
                           final f = v / item.grams;
                           item

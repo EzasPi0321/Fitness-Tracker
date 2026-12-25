@@ -32,12 +32,12 @@ DateTime mealTime(DateTime day, MealType meal, {DateTime? now}) {
   return DateTime(day.year, day.month, day.day, h, m);
 }
 
-Future<void> openVoiceEntry(BuildContext context, {required DateTime day, MealType? meal}) async {
+Future<void> openVoiceEntry(BuildContext context, {required DateTime day, MealType? meal, DateTime? at}) async {
   if (!await ensureApiKey(context, what: PlatformCaps.isPhone ? 'Voice entries' : 'Meal descriptions')) return;
   if (!context.mounted) return;
   await Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) => VoiceEntryScreen(day: startOfDay(day), meal: meal),
+      builder: (_) => VoiceEntryScreen(day: startOfDay(day), meal: meal, at: at),
     ),
   );
 }
@@ -48,11 +48,14 @@ enum _Phase { speak, working, review }
 /// and the AI splits it into meals and items to check before logging. The words appear as
 /// you speak and can be edited; typing works too.
 class VoiceEntryScreen extends StatefulWidget {
-  const VoiceEntryScreen({super.key, required this.day, this.meal});
+  const VoiceEntryScreen({super.key, required this.day, this.meal, this.at});
   final DateTime day;
 
   /// The meal it was opened from: where foods go when no meal is named.
   final MealType? meal;
+
+  /// The hour it was opened from in the Food log: when [meal]'s foods were eaten.
+  final DateTime? at;
 
   @override
   State<VoiceEntryScreen> createState() => _VoiceEntryScreenState();
@@ -205,7 +208,9 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
           name: f.name,
           meal: it.meal,
           source: EntrySource.voice,
-          consumedAt: mealTime(widget.day, it.meal, now: now),
+          consumedAt: widget.at != null && it.meal == widget.meal
+              ? widget.at!
+              : mealTime(widget.day, it.meal, now: now),
           quantity: f.grams,
           unit: 'g',
           grams: f.grams,
@@ -214,34 +219,42 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
         ),
       );
     }
+    final kcal = entries.fold<double>(0, (a, e) => a + e.nutrients.calories);
+    if (!await confirmBigEntry(context, kcal) || !mounted) return;
+    final waterAt = widget.at ?? logTimestamp(widget.day);
     final nav = Navigator.of(context);
     nav.popUntil((route) => route.isFirst);
     final host = nav.context;
+    if (!host.mounted) return;
     if (entries.isNotEmpty) {
       final logging = logAndCelebrate(host, entries);
-      if (waterMl > 0) await state.addWater(waterMl, logTimestamp(widget.day));
+      if (waterMl > 0) await state.addWater(waterMl, waterAt);
       await logging;
     } else if (waterMl > 0) {
       showToast(host, 'Added ${Volume.format(waterMl, metric: state.profile?.usesMetric ?? true)} of water');
-      await state.addWater(waterMl, logTimestamp(widget.day));
+      await state.addWater(waterMl, waterAt);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(PlatformCaps.isPhone ? 'Voice entry' : 'Describe your meal')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: AnimatedSwitcher(
-            duration: Motion.of(context, Motion.slow),
-            switchInCurve: Motion.enter,
-            child: switch (_phase) {
-              _Phase.speak => _speakView(context),
-              _Phase.working => const _Working(key: ValueKey('working')),
-              _Phase.review => _reviewView(context),
-            },
+    return DiscardGuard(
+      dirty: _phase != _Phase.speak || _text.text.trim().isNotEmpty,
+      what: 'this meal',
+      child: Scaffold(
+        appBar: AppBar(title: Text(PlatformCaps.isPhone ? 'Voice entry' : 'Describe your meal')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: AnimatedSwitcher(
+              duration: Motion.of(context, Motion.slow),
+              switchInCurve: Motion.enter,
+              child: switch (_phase) {
+                _Phase.speak => _speakView(context),
+                _Phase.working => const _Working(key: ValueKey('working')),
+                _Phase.review => _reviewView(context),
+              },
+            ),
           ),
         ),
       ),

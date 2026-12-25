@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../design/motion.dart';
+import '../design/next_field.dart';
 import '../design/tokens.dart';
 import '../models/food.dart';
 import '../models/nutrients.dart';
@@ -164,7 +165,14 @@ class FRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[const SizedBox(width: S.md), trailing!],
+            if (trailing != null) ...[
+              const SizedBox(width: S.md),
+              // Shrinks rather than running off the edge at the largest text sizes.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.62),
+                child: FittedBox(fit: BoxFit.scaleDown, child: trailing!),
+              ),
+            ],
           ],
         ),
       ),
@@ -343,6 +351,8 @@ class _NumberInputState extends State<NumberInput> {
           focusNode: _focus,
           textAlign: TextAlign.right,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.next,
+          onEditingComplete: nextField,
           inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\t]'))],
           style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontFeatures: tabular),
           decoration: InputDecoration(
@@ -462,6 +472,67 @@ class StatusPill extends StatelessWidget {
   }
 }
 
+/// Asks before leaving a form throws away what's in it. Logging and saving close the form as usual.
+class DiscardGuard extends StatelessWidget {
+  const DiscardGuard({super.key, required this.dirty, required this.what, required this.child});
+
+  /// Something here would be lost.
+  final bool dirty;
+
+  /// What would be lost: "this food".
+  final String what;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: !dirty,
+    onPopInvokedWithResult: (popped, _) async {
+      if (popped) return;
+      final navigator = Navigator.of(context);
+      final leave = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Discard $what?'),
+          content: const Text('It hasn’t been logged yet.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Discard')),
+            FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep editing')),
+          ],
+        ),
+      );
+      if (leave == true && navigator.mounted) navigator.pop();
+    },
+    child: child,
+  );
+}
+
+/// The most of one food a portion can be: past this it's a slip of the finger.
+const maxServings = 100.0, maxGrams = 5000.0;
+
+/// Checks an entry that's more than most people eat in a day before it's logged.
+Future<bool> confirmBigEntry(BuildContext context, double kcal) async {
+  if (kcal <= 5000) return true;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text('Log ${Energy.format(kcal)}?'),
+      content: const Text('That’s more than most people eat in a day. Check the amount.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Log it anyway')),
+        FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Change it')),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// How far to lift messages so they clear something at the bottom of the screen: the food log's
+/// search bar, which would otherwise sit under "Logged…" until it went away.
+double toastLift = 0;
+
+/// Above whatever [toastLift] says; the usual place when that's nothing.
+EdgeInsets? get toastMargin => toastLift == 0 ? null : EdgeInsets.fromLTRB(15, 5, 15, 10 + toastLift);
+
 /// How long a message stays: long enough to read, and with a button on it, long enough to
 /// reach. A screen reader user gets it until they dismiss it.
 ({Duration duration, bool persist}) toastTiming(BuildContext context, {required bool hasAction}) => (
@@ -476,6 +547,7 @@ void showToast(BuildContext context, String text, {String? actionLabel, VoidCall
   m.showSnackBar(
     SnackBar(
       content: Text(text),
+      margin: toastMargin,
       duration: timing.duration,
       persist: timing.persist,
       action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),

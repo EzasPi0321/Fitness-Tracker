@@ -298,9 +298,10 @@ ThemeData buildTheme(FT t) {
         borderRadius: BorderRadius.circular(S.radiusControl - 2),
         borderSide: BorderSide.none,
       ),
+      // The box alone is about 1.2:1 against a card; the line is what shows where to type.
       enabledBorder: UnderlineInputBorder(
         borderRadius: BorderRadius.circular(S.radiusControl - 2),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: t.muted.withValues(alpha: t.dark ? 0.6 : 0.75)),
       ),
       disabledBorder: UnderlineInputBorder(
         borderRadius: BorderRadius.circular(S.radiusControl - 2),
@@ -356,7 +357,8 @@ ThemeData buildTheme(FT t) {
     switchTheme: SwitchThemeData(
       trackOutlineColor: WidgetStatePropertyAll(t.border),
       trackColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? t.calories : t.inset),
-      thumbColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? Colors.white : t.muted),
+      // Black on dark mode's light green: white was 2:1.
+      thumbColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? t.onAccent : t.muted),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: t.fg, linearTrackColor: t.inset),
     bottomSheetTheme: BottomSheetThemeData(

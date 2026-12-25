@@ -60,7 +60,7 @@ class _GymCardState extends State<GymCard> {
           Row(
             children: [
               // The week's dots need the room more than the icon does on the narrowest phones.
-              if (MediaQuery.sizeOf(context).width >= 360) ...[
+              if (MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) >= 360) ...[
                 Container(
                   width: 44,
                   height: 44,
@@ -96,7 +96,13 @@ class _GymCardState extends State<GymCard> {
                   ],
                 ),
               ),
-              _WeekDots(perDay: week, goal: state.gymGoal, selected: day.weekday - 1),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: _WeekDots(perDay: week, goal: state.gymGoal, selected: day.weekday - 1),
+                ),
+              ),
             ],
           ),
           // The new row eases in, so the cards below slide down instead of jumping.
@@ -352,6 +358,8 @@ class _GymSheetState extends State<_GymSheet> {
                 label: 'Duration',
                 value: _minutes,
                 unit: 'min',
+                min: 1,
+                max: 1440,
                 maxDigits: 0,
                 hint: '–',
                 onChanged: (v) => setState(() => _minutes = v),

@@ -51,6 +51,9 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   /// The search was asked for by a meal on Today, so logging goes back there.
   bool _fromToday = false;
 
+  /// Typed text is waiting in the search box, with its results put away.
+  bool _away = false;
+
   ValueNotifier<DateTime>? _todayIs;
   DateTime _today = startOfDay(DateTime.now());
 
@@ -88,7 +91,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _searchFocus.requestFocus();
+      _startSearch();
       _searchRequest?.value = null;
     });
   }
@@ -97,6 +100,11 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    _searchFocus.addListener(
+      () => setState(() {
+        if (_searchFocus.hasFocus) _away = false; // back in the box: the results return
+      }),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToNow());
   }
 
@@ -129,6 +137,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   void _select(DateTime d) {
     setState(() {
       _day = startOfDay(d);
+      _pendingAt = null; // it was an hour of the day being left
       _openGaps.clear();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToNow());
@@ -155,7 +164,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     switch (choice) {
       case 'search':
         setState(() => _pendingAt = at);
-        _searchFocus.requestFocus();
+        _startSearch();
       case 'barcode':
         PlatformCaps.hasCamera
             ? await openBarcodeScanner(context, day: _day, at: at)
@@ -163,10 +172,24 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
       case 'photo':
         await openSnapMeal(context, day: _day, at: at);
       case 'voice':
-        await openVoiceEntry(context, day: _day, meal: MealType.suggested(at));
+        await openVoiceEntry(context, day: _day, meal: MealType.suggested(at), at: at);
       case 'manual':
         await openManualEntry(context, day: _day, at: at);
     }
+  }
+
+  /// A new search. Anything left from the last one is selected, so typing replaces it.
+  void _startSearch() {
+    _searchFocus.requestFocus();
+    _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+  }
+
+  /// Tapping beside the results only puts the keyboard and results away; what was typed stays in
+  /// the box, a tap from coming back.
+  void _leaveSearch() {
+    if (_search.text.trim().isEmpty) return _closeSearch();
+    _searchFocus.unfocus();
+    setState(() => _away = true);
   }
 
   void _closeSearch() {
@@ -195,7 +218,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     }
     // The whole day, midnight to 11 PM, so late-night and early-morning meals have a place.
     const first = 0, last = 23;
-    final searching = _search.text.trim().isNotEmpty || _searchFocus.hasFocus;
+    final searching = !_away && (_search.text.trim().isNotEmpty || _searchFocus.hasFocus);
 
     return Scaffold(
       body: Stack(
@@ -285,12 +308,12 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
             Positioned.fill(
               key: const ValueKey('scrim'),
               child: GestureDetector(
-                onTap: _closeSearch,
+                onTap: _leaveSearch,
                 child: ColoredBox(color: Colors.black.withValues(alpha: t.dark ? 0.6 : 0.3)),
               ),
             ),
           // Results only once something's typed: an empty search shows nothing over the log.
-          if (_search.text.trim().isNotEmpty)
+          if (searching && _search.text.trim().isNotEmpty)
             Positioned(
               key: const ValueKey('results'),
               left: gutter,
@@ -306,8 +329,10 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
                     onPick: (p) async {
                       final at = _pendingAt, back = _fromToday;
                       final state = AppScope.read(context);
-                      _closeSearch();
+                      _searchFocus.unfocus();
                       final logged = await showProductSheet(context, p, day: _day, at: at);
+                      // Closing the sheet without logging goes back to the same results.
+                      if (logged && mounted) _closeSearch();
                       if (logged && back) state.showToday.value++;
                     },
                   ),

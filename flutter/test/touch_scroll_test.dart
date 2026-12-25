@@ -5,6 +5,8 @@ import 'package:fittrack/services/health_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fill_body.dart';
+
 /// A finger dragging up must scroll every long screen on a phone.
 void main() {
   final phone = TargetPlatformVariant.only(TargetPlatform.android);
@@ -39,6 +41,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set up my plan'));
     await tester.pumpAndSettle();
+    await fillBody(tester);
     while (find.text('Your plan').evaluate().isEmpty) {
       // Each step must scroll under a finger too, before moving on.
       final before = offsetOf(tester);
@@ -63,6 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set up my plan'));
     await tester.pumpAndSettle();
+    await fillBody(tester);
     while (find.text('Your plan').evaluate().isEmpty) {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -106,6 +110,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Set up my plan'));
       await tester.pumpAndSettle();
+      await fillBody(tester);
       while (find.text('Your plan').evaluate().isEmpty) {
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
@@ -128,6 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set up my plan'));
     await tester.pumpAndSettle();
+    await fillBody(tester);
     while (find.text('Your plan').evaluate().isEmpty) {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -149,6 +155,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set up my plan'));
     await tester.pumpAndSettle();
+    await fillBody(tester);
     while (find.text('Your plan').evaluate().isEmpty) {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -174,6 +181,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set up my plan'));
     await tester.pumpAndSettle();
+    await fillBody(tester);
     while (find.text('Your plan').evaluate().isEmpty) {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();

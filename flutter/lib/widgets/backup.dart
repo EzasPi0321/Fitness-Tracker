@@ -52,6 +52,27 @@ Future<void> saveBackup(BuildContext context) async {
   }
 }
 
+/// What a backup holds, in a line: "1,204 food logs, 86 weigh-ins · saved 3 Dec 2026". Null when
+/// the file can't be read; restoring it then says why.
+String? backupContents(String raw) {
+  final Object? j;
+  try {
+    j = jsonDecode(raw);
+  } catch (_) {
+    return null;
+  }
+  if (j is! Map || j['app'] != 'FitTrack') return null;
+  final file = j;
+  int count(String k) => switch (file[k]) {
+    final List l => l.length,
+    _ => 0,
+  };
+  String part(int n, String one, String many) => '${NumberFormat.decimalPattern().format(n)} ${n == 1 ? one : many}';
+  final at = DateTime.tryParse('${j['exportedAt']}');
+  return '${part(count('entries'), 'food log', 'food logs')}, ${part(count('weights'), 'weigh-in', 'weigh-ins')}'
+      '${at == null ? '' : ' · saved ${DateFormat('d MMM yyyy').format(at)}'}';
+}
+
 /// Picks a backup file and replaces everything on this device with it, after asking when
 /// there's anything here to lose. Returns true once restored.
 Future<bool> restoreBackup(BuildContext context) async {
@@ -79,13 +100,16 @@ Future<bool> restoreBackup(BuildContext context) async {
   if (!context.mounted) return false;
 
   final hasData = !state.isSample && (state.profile != null || state.entries.isNotEmpty);
-  if (hasData) {
+  final contents = backupContents(raw);
+  if (hasData && contents != null) {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Replace what’s here?'),
-        content: const Text(
-          'Restoring replaces every log, weight and setting on this device with the backup. '
+        content: Text(
+          'The backup has $contents.\n\n'
+          'This device has ${NumberFormat.decimalPattern().format(state.entries.length)} food '
+          '${state.entries.length == 1 ? 'log' : 'logs'}. Restoring replaces every log, weight and setting here. '
           'You can undo it straight afterwards.',
         ),
         actions: [

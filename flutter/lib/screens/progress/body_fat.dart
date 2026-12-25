@@ -810,7 +810,7 @@ class _BodyFatSheetState extends State<_BodyFatSheet> {
     };
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(S.lg, 0, S.lg, S.xl),
         child: AnimatedSize(
           duration: Motion.of(context, Motion.base),
